@@ -98,10 +98,16 @@ El `.dmg` lo genera el flujo [`mac.yml`](.github/workflows/mac.yml) al subir una
 
 ```powershell
 cd backend
-uv run wave --make-demo demo.wav                       # set sintético para probar
-uv run wave --provider fake demo.wav                   # sin gastar consultas
-uv run wave --provider shazam "C:\ruta\a\mi-set.mp3"   # un archivo propio
+
+# Un set sintético, para probar sin gastar consultas
+uv run wave --make-demo demo.wav
+uv run wave --provider fake demo.wav
+
+# Un archivo propio o un enlace
+uv run wave --provider shazam "C:\ruta\a\mi-set.mp3"
 uv run wave --provider shazam "https://www.youtube.com/watch?v=..."
+
+# Un fragmento por minuto, como mucho 100 consultas, y el resultado en JSON
 uv run wave --step 60 --max-queries 100 --json <url|archivo>
 ```
 
