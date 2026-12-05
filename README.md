@@ -115,6 +115,69 @@ La CLI lee la configuración de `backend\.env` (ver [`.env.example`](backend/.en
 
 ## Cómo funciona
 
+Cada set recorre el análisis de arriba abajo: del enlace o el archivo al tracklist, con la comunidad y las carátulas como extras.
+
+```mermaid
+flowchart TB
+    IN[/"<b>Un set</b><br/>enlace de YouTube o SoundCloud,<br/>o archivo de audio"/]
+    UI["<b>App de escritorio</b><br/>React en WebView2"]
+    CLI["<b>CLI</b><br/>wave"]
+    JOBS["<b>Cola de trabajos</b><br/>un análisis cada vez"]
+    DB[("<b>SQLite</b><br/>historial, caché<br/>y presupuesto")]
+
+    subgraph PIPE["Análisis"]
+        VAL["<b>1 · Validar</b><br/>lista blanca de URLs"]
+        DL["<b>2 · Descargar</b><br/>yt-dlp, a una carpeta temporal"]
+        NORM["<b>3 · Normalizar</b><br/>ffmpeg y forma de onda"]
+        SEG["<b>4 · Segmentar</b><br/>12 s cada 30 s"]
+        REC["<b>5 · Reconocer</b><br/>con límite de ritmo"]
+        AGG["<b>6 · Agregar</b><br/>tracklist con tiempos"]
+        VAL --> DL --> NORM --> SEG --> REC --> AGG
+    end
+
+    subgraph WEB["Internet"]
+        SRC(["<b>YouTube · SoundCloud</b>"])
+        PROV(["<b>Shazam · ACRCloud · AudD</b>"])
+        ITUNES(["<b>iTunes</b>"])
+    end
+
+    COM["<b>Comunidad</b><br/>descripción y comentarios"]
+    ART["<b>Carátulas y preescuchas</b>"]
+    OUT[/"<b>Tracklist</b><br/>TXT · CSV · JSON · M3U"/]
+
+    IN --> UI & CLI
+    UI -- "puente pywebview" --> JOBS
+    JOBS <-.-> DB
+    JOBS --> VAL
+    CLI --> VAL
+    DL <--> SRC
+    VAL -. "con enlaces" .-> COM
+    COM <--> SRC
+    REC <-- "huella de cada fragmento" --> PROV
+    AGG --> ART
+    ART <-. "si faltan" .-> ITUNES
+    AGG --> OUT
+
+    classDef user fill:#fce7f3,stroke:#db2777,color:#1f2328,stroke-width:1.5px
+    classDef ui fill:#dbeafe,stroke:#2563eb,color:#1f2328,stroke-width:1.5px
+    classDef core fill:#ede9fe,stroke:#7c3aed,color:#1f2328,stroke-width:1.5px
+    classDef side fill:#fef3c7,stroke:#d97706,color:#1f2328,stroke-width:1.5px
+    classDef store fill:#dcfce7,stroke:#16a34a,color:#1f2328,stroke-width:1.5px
+    classDef ext fill:#f3f4f6,stroke:#6b7280,color:#1f2328,stroke-width:1.5px
+
+    class IN,OUT user
+    class UI,CLI,JOBS ui
+    class VAL,DL,NORM,SEG,REC,AGG core
+    class COM,ART side
+    class DB store
+    class SRC,PROV,ITUNES ext
+
+    style PIPE fill:none,stroke:#7c3aed,stroke-width:1.5px,stroke-dasharray:6 4
+    style WEB fill:none,stroke:#6b7280,stroke-width:1.5px,stroke-dasharray:3 3
+```
+
+<sub>Rosa: lo que entra y lo que sale · Azul: cómo lo usas · Violeta: el análisis · Amarillo: extras · Verde: lo que se guarda en tu equipo · Gris: servicios de internet.</sub>
+
 ### Reconocimiento
 
 Wave corta el set en fragmentos (uno cada 30 s por defecto), los identifica con el proveedor
