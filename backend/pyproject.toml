@@ -1,5 +1,5 @@
 [project]
-name = "setid"
+name = "wave"
 version = "0.1.0"
 description = "Extractor de tracklists de sets de DJ"
 license = "MIT"
@@ -19,12 +19,12 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/luzonventura/SetID"
-Issues = "https://github.com/luzonventura/SetID/issues"
+Repository = "https://github.com/luzonventura/Wave"
+Issues = "https://github.com/luzonventura/Wave/issues"
 
 [project.scripts]
-setid = "setid.cli:main"
-setid-app = "setid.app.desktop:main"
+wave = "waveapp.cli:main"
+wave-app = "waveapp.app.desktop:main"
 
 [project.optional-dependencies]
 shazam = [
@@ -34,6 +34,10 @@ shazam = [
 [build-system]
 requires = ["uv_build>=0.11.32,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# «wave» a secas chocaría con el módulo wave de la librería estándar.
+module-name = "waveapp"
 
 [dependency-groups]
 dev = [
@@ -49,12 +53,12 @@ dev = [
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = ["src/setid/db/migrations/versions"]
+extend-exclude = ["src/waveapp/db/migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "BLE", "PTH", "ASYNC"]
 ignore = [
-    "S603",   # subprocess sin shell: es justo lo que queremos (ver setid.proc)
+    "S603",   # subprocess sin shell: es justo lo que queremos (ver waveapp.proc)
     "RUF001", # caracteres ambiguos en textos en español (–, ×)
     "RUF002",
     "RUF003",
@@ -68,7 +72,7 @@ ignore = [
 [tool.mypy]
 strict = true
 python_version = "3.12"
-packages = ["setid"]
+packages = ["waveapp"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
@@ -77,7 +81,7 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # Migraciones autogeneradas por Alembic
-module = ["setid.db.migrations.*"]
+module = ["waveapp.db.migrations.*"]
 ignore_errors = true
 
 [tool.pytest.ini_options]

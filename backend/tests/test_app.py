@@ -13,20 +13,20 @@ import httpx
 import pytest
 from sqlmodel import Session
 
-from setid.app.bridge import Api
-from setid.app.context import AppContext, create_app
-from setid.artwork import ArtworkCache, ArtworkFinder
-from setid.audio.demo import DemoPart, generate_demo_set
-from setid.config import Settings
-from setid.db.tables import Job, JobStatus
-from setid.models import Match, SourceType
-from setid.proc import ProcessError
-from setid.providers.base import PermanentProviderError, RecognitionProvider
-from setid.providers.fake import FakeProvider
-from setid.settings_store import MemorySecrets
-from setid.sources import ytdlp
-from setid.sources.url import CanonicalSource
-from setid.sources.ytdlp import CommunityData, SourceMetadata
+from waveapp.app.bridge import Api
+from waveapp.app.context import AppContext, create_app
+from waveapp.artwork import ArtworkCache, ArtworkFinder
+from waveapp.audio.demo import DemoPart, generate_demo_set
+from waveapp.config import Settings
+from waveapp.db.tables import Job, JobStatus
+from waveapp.models import Match, SourceType
+from waveapp.proc import ProcessError
+from waveapp.providers.base import PermanentProviderError, RecognitionProvider
+from waveapp.providers.fake import FakeProvider
+from waveapp.settings_store import MemorySecrets
+from waveapp.sources import ytdlp
+from waveapp.sources.url import CanonicalSource
+from waveapp.sources.ytdlp import CommunityData, SourceMetadata
 
 pytestmark = pytest.mark.ffmpeg
 
@@ -252,7 +252,7 @@ def test_waveform_is_drawn_while_analysing_and_on_demand(
 
     from sqlmodel import Session
 
-    from setid.db.tables import WaveformRow
+    from waveapp.db.tables import WaveformRow
 
     job = ok(app.api.create_job_from_file(str(demo_file)))
     events.wait_status(job["id"], JobStatus.DONE)

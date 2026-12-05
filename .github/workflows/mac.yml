@@ -84,7 +84,7 @@ jobs:
             fi
             "$dir/$tool" -hide_banner -version | head -n 1
           done
-          echo "SETID_FFMPEG_DIR=$dir" >> "$GITHUB_ENV"
+          echo "WAVE_FFMPEG_DIR=$dir" >> "$GITHUB_ENV"
 
       # Interfaz (npm ci + build), PyInstaller, comprobaciones del .app y create-dmg.
       - name: Construir Wave.app y el .dmg

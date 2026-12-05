@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 
-from setid.app import desktop
-from setid.app.desktop import DesktopWindow, event_script, handle_drop
-from setid.jobs.manager import JobError
-from setid.jobs.views import JobView
+from waveapp.app import desktop
+from waveapp.app.desktop import DesktopWindow, event_script, handle_drop
+from waveapp.jobs.manager import JobError
+from waveapp.jobs.views import JobView
 
 
 class FakeWindow:
@@ -34,9 +34,9 @@ class FakeWindow:
 def test_event_script_cannot_break_out_of_the_payload() -> None:
     evil = {"type": "job", "job": {"title": '"}));alert(1);//</script>\u2028'}}
     script = event_script(evil)
-    assert script.startswith('window.dispatchEvent(new CustomEvent("setid:event", {detail: ')
+    assert script.startswith('window.dispatchEvent(new CustomEvent("wave:event", {detail: ')
     payload = script.removeprefix(
-        'window.dispatchEvent(new CustomEvent("setid:event", {detail: '
+        'window.dispatchEvent(new CustomEvent("wave:event", {detail: '
     ).removesuffix("}))")
     assert json.loads(payload) == evil
     assert "\u2028" not in script  # ensure_ascii: sin separadores de línea crudos
@@ -129,21 +129,21 @@ def test_drop_rejected_by_manager_reports_error() -> None:
     ["https://evil.com", "http://evil.com:5173", "http://localhost.evil.com:5173", "file:///C:/x"],
 )
 def test_dev_url_only_allows_localhost(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
-    monkeypatch.setenv("SETID_DEV_URL", url)
+    monkeypatch.setenv("WAVE_DEV_URL", url)
     with pytest.raises(ValueError):
         desktop.dev_url()
 
 
 def test_dev_url_accepts_vite(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SETID_DEV_URL", "http://localhost:5173")
+    monkeypatch.setenv("WAVE_DEV_URL", "http://localhost:5173")
     assert desktop.dev_url() == "http://localhost:5173"
-    monkeypatch.delenv("SETID_DEV_URL")
+    monkeypatch.delenv("WAVE_DEV_URL")
     assert desktop.dev_url() is None
 
 
 def test_frontend_entry_honours_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     (tmp_path / "index.html").write_text("<!doctype html>")
-    monkeypatch.setenv("SETID_FRONTEND_DIR", str(tmp_path))
+    monkeypatch.setenv("WAVE_FRONTEND_DIR", str(tmp_path))
     assert desktop.frontend_entry() == tmp_path / "index.html"
 
 
@@ -158,7 +158,7 @@ def test_window_icon_is_a_valid_multi_size_ico() -> None:
 
 
 def test_yt_dlp_runs_from_the_cli_exe_when_frozen(monkeypatch: pytest.MonkeyPatch) -> None:
-    from setid import proc
+    from waveapp import proc
 
     assert proc.yt_dlp_command()[1:] == ["-m", "yt_dlp"]
     monkeypatch.setattr(sys, "frozen", True, raising=False)
@@ -169,7 +169,7 @@ def test_yt_dlp_runs_from_the_cli_exe_when_frozen(monkeypatch: pytest.MonkeyPatc
 
 
 def test_yt_dlp_runs_from_the_cli_inside_the_mac_app(monkeypatch: pytest.MonkeyPatch) -> None:
-    from setid import proc
+    from waveapp import proc
 
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
@@ -179,7 +179,7 @@ def test_yt_dlp_runs_from_the_cli_inside_the_mac_app(monkeypatch: pytest.MonkeyP
 
 
 def test_mac_icon_is_a_valid_icns() -> None:
-    path = Path(desktop.__file__).with_name("assets") / "setid.icns"
+    path = Path(desktop.__file__).with_name("assets") / "wave.icns"
     data = path.read_bytes()
     assert data[:4] == b"icns"
     assert struct.unpack(">I", data[4:8])[0] == len(data)
@@ -197,60 +197,15 @@ def test_mac_icon_is_a_valid_icns() -> None:
 
 
 def test_mac_data_dir_is_application_support(monkeypatch: pytest.MonkeyPatch) -> None:
-    from setid import config
+    from waveapp import config
 
     monkeypatch.setattr(sys, "platform", "darwin")
     expected = Path.home() / "Library" / "Application Support" / "Wave"
     assert config._default_data_dir() == expected
 
 
-def test_data_from_setid_moves_to_wave(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from setid import config
-
-    monkeypatch.setattr(config, "_app_support_root", lambda: tmp_path)
-    legacy = tmp_path / "SetID"
-    (legacy / "logs").mkdir(parents=True)
-    (legacy / "setid.db").write_bytes(b"historial")
-    wave = config._default_data_dir()
-
-    assert config.adopt_legacy_data_dir(wave) == wave
-    assert (wave / "setid.db").read_bytes() == b"historial"
-    assert not legacy.exists()
-    # Una vez movida no se vuelve a tocar, y una carpeta elegida a mano tampoco.
-    assert config.adopt_legacy_data_dir(wave) == wave
-    custom = tmp_path / "otra"
-    assert config.adopt_legacy_data_dir(custom) == custom
-
-
-def test_data_stays_in_setid_if_it_cannot_be_moved(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    from setid import config
-
-    monkeypatch.setattr(config, "_app_support_root", lambda: tmp_path)
-    (tmp_path / "SetID").mkdir()
-
-    def locked(self: Path, target: Path) -> Path:
-        raise PermissionError("en uso")
-
-    monkeypatch.setattr(Path, "rename", locked)
-    assert config.adopt_legacy_data_dir(config._default_data_dir()) == tmp_path / "SetID"
-
-
-def test_existing_wave_data_is_never_overwritten(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    from setid import config
-
-    monkeypatch.setattr(config, "_app_support_root", lambda: tmp_path)
-    (tmp_path / "SetID").mkdir()
-    (tmp_path / "Wave").mkdir()
-    assert config.adopt_legacy_data_dir(config._default_data_dir()) == tmp_path / "Wave"
-    assert (tmp_path / "SetID").exists()
-
-
 def test_bundled_ffmpeg_wins_over_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from setid import proc
+    from waveapp import proc
 
     assert proc.bundled_program("ffmpeg") in {"ffmpeg", shutil.which("ffmpeg")}
     name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
@@ -265,7 +220,7 @@ def test_bundled_ffmpeg_wins_over_path(monkeypatch: pytest.MonkeyPatch, tmp_path
 def test_cli_passes_yt_dlp_flag_through(monkeypatch: pytest.MonkeyPatch) -> None:
     import yt_dlp
 
-    from setid import cli
+    from waveapp import cli
 
     received: list[list[str]] = []
 

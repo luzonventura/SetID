@@ -3,16 +3,13 @@
     uv run python scripts/build_app.py              # backend/dist/Wave/Wave.exe
     uv run python scripts/build_app.py --shortcuts  # y accesos directos en Inicio y Escritorio
 
-En el Mac genera ``backend/dist/Wave.app`` (con ffmpeg dentro: define ``SETID_FFMPEG_DIR``) y,
+En el Mac genera ``backend/dist/Wave.app`` (con ffmpeg dentro: define ``WAVE_FFMPEG_DIR``) y,
 con ``--dmg``, el instalador ``backend/dist/Wave-<versión>-mac-arm64.dmg``. Para el .dmg hacen
 falta ``create-dmg`` (``brew install create-dmg``) y Pillow para el fondo
 (``uv run --with pillow python scripts/build_app.py --dmg``).
 
 Los accesos directos llevan el mismo AppUserModelID que la ventana, así que al anclar Wave
 a la barra de tareas se agrupa bien y conserva su icono.
-
-La app se llamaba SetID: se borran la carpeta ``dist/SetID`` y los accesos directos
-``SetID.lnk`` que apuntaban a ella, para que no quede un acceso a un ejecutable viejo.
 """
 
 from __future__ import annotations
@@ -28,13 +25,11 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 FRONTEND = ROOT / "frontend"
-SPEC = BACKEND / "packaging" / "setid.spec"
+SPEC = BACKEND / "packaging" / "wave.spec"
 DIST = BACKEND / "dist"
 APP_NAME = "Wave"
 APP_DIR = DIST / APP_NAME
 MAC_APP = DIST / f"{APP_NAME}.app"
-# El nombre anterior de la app: su build y sus accesos directos se retiran.
-LEGACY_NAME = "SetID"
 
 
 def run(args: list[str], cwd: Path) -> None:
@@ -76,31 +71,11 @@ def shortcut_folders() -> list[Path]:
     ]
 
 
-def remove_legacy_build() -> None:
-    """Quita la build con el nombre anterior y sus accesos directos (solo los nuestros)."""
-    legacy_dir = DIST / LEGACY_NAME
-    if legacy_dir.is_dir():
-        shutil.rmtree(legacy_dir, ignore_errors=True)
-        print(f"  retirada la build anterior: {legacy_dir}")
-    if sys.platform != "win32":
-        return
-    legacy_exe = str(legacy_dir / f"{LEGACY_NAME}.exe").lower()
-    # Un .lnk guarda la ruta del destino en ANSI y/o en UTF-16.
-    needles = [legacy_exe.encode("mbcs", "ignore"), legacy_exe.encode("utf-16-le")]
-    for folder in shortcut_folders():
-        link = folder / f"{LEGACY_NAME}.lnk"
-        # Solo si apunta a nuestra carpeta dist: no se toca otro acceso con el mismo nombre.
-        data = link.read_bytes().lower() if link.is_file() else b""
-        if any(needle and needle in data for needle in needles):
-            link.unlink()
-            print(f"  retirado el acceso directo anterior: {link}")
-
-
 def create_shortcuts() -> None:
     """Accesos directos de Inicio y Escritorio con el AppUserModelID de la app."""
     if sys.platform != "win32":
         return
-    from setid.app.desktop import APP_USER_MODEL_ID
+    from waveapp.app.desktop import APP_USER_MODEL_ID
 
     target = APP_DIR / f"{APP_NAME}.exe"
     for folder in shortcut_folders():
@@ -152,10 +127,10 @@ public static class AppId {{
 
 
 def version() -> str:
-    init = (BACKEND / "src" / "setid" / "__init__.py").read_text(encoding="utf-8")
+    init = (BACKEND / "src" / "waveapp" / "__init__.py").read_text(encoding="utf-8")
     match = re.search(r'__version__ = "([^"]+)"', init)
     if not match:
-        raise SystemExit("No se encuentra __version__ en setid/__init__.py")
+        raise SystemExit("No se encuentra __version__ en waveapp/__init__.py")
     return match.group(1)
 
 
@@ -199,7 +174,7 @@ def build_dmg() -> Path:
     args = [
         create_dmg,
         "--volname", APP_NAME,
-        "--volicon", str(BACKEND / "src" / "setid" / "app" / "assets" / "setid.icns"),
+        "--volicon", str(BACKEND / "src" / "waveapp" / "app" / "assets" / "wave.icns"),
         "--background", str(background),
         "--window-pos", "200", "120",
         "--window-size", str(bg.WIDTH), str(bg.HEIGHT),
@@ -234,7 +209,6 @@ def main() -> None:
     if not args.skip_frontend:
         build_frontend()
     build_executables()
-    remove_legacy_build()
     if sys.platform == "darwin":
         check_mac_app()
         print(f"\nListo: {MAC_APP}")

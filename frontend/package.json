@@ -1,5 +1,5 @@
 {
-  "name": "setid-frontend",
+  "name": "wave-frontend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -54,7 +54,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/luzonventura/SetID.git",
+    "url": "git+https://github.com/luzonventura/Wave.git",
     "directory": "frontend"
   }
 }

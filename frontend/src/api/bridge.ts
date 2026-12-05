@@ -53,7 +53,7 @@ declare global {
   }
 }
 
-const EVENT_NAME = 'setid:event'
+const EVENT_NAME = 'wave:event'
 
 export class BridgeError extends Error {}
 

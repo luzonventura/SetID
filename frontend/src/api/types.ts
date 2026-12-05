@@ -1,4 +1,4 @@
-// Espejo de las vistas de Python (setid/jobs/views.py y setid/app/bridge.py).
+// Espejo de las vistas de Python (waveapp/jobs/views.py y waveapp/app/bridge.py).
 
 export type JobStatus =
   'queued' | 'downloading' | 'analyzing' | 'aggregating' | 'done' | 'failed' | 'cancelled'

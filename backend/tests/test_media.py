@@ -9,9 +9,9 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from setid.app.media import LocalServer, player_source
-from setid.db.tables import Job
-from setid.models import SourceType
+from waveapp.app.media import LocalServer, player_source
+from waveapp.db.tables import Job
+from waveapp.models import SourceType
 
 
 @pytest.fixture

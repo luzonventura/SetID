@@ -35,7 +35,7 @@ const CSP = [
 
 function contentSecurityPolicy(): Plugin {
   return {
-    name: 'setid-csp',
+    name: 'wave-csp',
     apply: 'build',
     transformIndexHtml(html) {
       return html.replace(

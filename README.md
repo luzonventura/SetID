@@ -1,16 +1,12 @@
 # Wave
 
-[![CI](https://github.com/luzonventura/SetID/actions/workflows/ci.yml/badge.svg)](https://github.com/luzonventura/SetID/actions/workflows/ci.yml)
+[![CI](https://github.com/luzonventura/Wave/actions/workflows/ci.yml/badge.svg)](https://github.com/luzonventura/Wave/actions/workflows/ci.yml)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)
 ![Windows y macOS](https://img.shields.io/badge/plataforma-Windows%20%7C%20macOS-0078D6.svg)
 
 Extractor de tracklists de sets de DJ para Windows y Mac. Pegas un enlace de YouTube o SoundCloud, o
 eliges un archivo de audio, y Wave devuelve el tracklist con marcas de tiempo.
-
-Antes se llamaba **SetID**. Al abrir Wave por primera vez, el historial, los ajustes y las claves
-de SetID pasan solos a Wave. Es de la misma familia que **Crate**: Crate guarda tus tracks y Wave
-te dice qué suena en un set.
 
 - **App de escritorio** (React en WebView2, con un tocadiscos 3D que dibuja el set sobre el
   disco) y **CLI**.
@@ -44,8 +40,8 @@ te dice qué suena en un set.
 ## Instalación
 
 ```powershell
-git clone https://github.com/luzonventura/SetID.git
-cd SetID\frontend
+git clone https://github.com/luzonventura/Wave.git
+cd Wave\frontend
 npm ci
 npm run build
 cd ..\backend
@@ -58,7 +54,7 @@ uv sync --all-extras
 
 ```powershell
 cd backend
-uv run setid-app
+uv run wave-app
 ```
 
 Pega un enlace o arrastra un archivo de audio a la ventana. El proveedor, las claves de API, el
@@ -73,9 +69,8 @@ uv run python scripts/build_app.py --shortcuts
 
 Genera `backend\dist\Wave\` con `Wave.exe` (la app) y `wave-cli.exe` (la CLI, que la app
 también usa para ejecutar yt-dlp), y crea accesos directos en Inicio y en el Escritorio. Sin
-`--shortcuts` solo construye. La [CI](https://github.com/luzonventura/SetID/actions/workflows/ci.yml)
-publica este mismo ejecutable como artefacto (`Wave-windows`) en cada push. Si queda una build
-o un acceso directo de cuando se llamaba SetID, el script los retira.
+`--shortcuts` solo construye. La [CI](https://github.com/luzonventura/Wave/actions/workflows/ci.yml)
+publica este mismo ejecutable como artefacto (`Wave-windows`) en cada push.
 
 ### Instalar en el Mac
 
@@ -83,10 +78,9 @@ Para Macs con Apple Silicon (M1 o posterior) y macOS 12 o superior. No hace falt
 más: ffmpeg va dentro de la app.
 
 1. Descarga `Wave-<versión>-mac-arm64.dmg` de la
-   [última release](https://github.com/luzonventura/SetID/releases/latest) (o del artefacto
-   `Wave-mac` del flujo [Mac](https://github.com/luzonventura/SetID/actions/workflows/mac.yml)).
-2. Ábrelo y arrastra **Wave** a la carpeta **Aplicaciones**. Si tenías SetID instalado, bórralo
-   de Aplicaciones: Wave recoge su historial al abrirse.
+   [última release](https://github.com/luzonventura/Wave/releases/latest) (o del artefacto
+   `Wave-mac` del flujo [Mac](https://github.com/luzonventura/Wave/actions/workflows/mac.yml)).
+2. Ábrelo y arrastra **Wave** a la carpeta **Aplicaciones**.
 3. Abre Wave desde Aplicaciones. La primera vez macOS dirá que no puede comprobar el
    desarrollador y no la abrirá: es normal, la app no está firmada con una cuenta de Apple (cuesta
    99 $ al año).
@@ -104,7 +98,7 @@ Las claves de API se guardan en el Llavero y los datos en `~/Library/Application
 
 El `.dmg` lo genera el flujo [`mac.yml`](.github/workflows/mac.yml) en un Mac de GitHub, a mano o al
 subir una etiqueta `v*` (entonces se adjunta a la release). En un Mac propio:
-`SETID_FFMPEG_DIR=<carpeta con ffmpeg y ffprobe> uv run --with pillow python scripts/build_app.py --dmg`
+`WAVE_FFMPEG_DIR=<carpeta con ffmpeg y ffprobe> uv run --with pillow python scripts/build_app.py --dmg`
 (necesita `brew install create-dmg`).
 
 ### CLI
@@ -113,16 +107,16 @@ subir una etiqueta `v*` (entonces se adjunta a la release). En un Mac propio:
 cd backend
 
 # Set sintético para probar sin gastar consultas
-uv run setid --make-demo demo.wav
-uv run setid --provider fake demo.wav
+uv run wave --make-demo demo.wav
+uv run wave --provider fake demo.wav
 
 # Un archivo propio o un enlace
-uv run setid --provider shazam "C:\ruta\a\mi-set.mp3"
-uv run setid --provider shazam "https://www.youtube.com/watch?v=..."
+uv run wave --provider shazam "C:\ruta\a\mi-set.mp3"
+uv run wave --provider shazam "https://www.youtube.com/watch?v=..."
 
 # Opciones útiles
-uv run setid --step 60 --max-queries 100 --json <url|archivo>
-uv run setid --no-community <url>
+uv run wave --step 60 --max-queries 100 --json <url|archivo>
+uv run wave --no-community <url>
 ```
 
 La CLI lee la configuración de `backend\.env` (ver [`.env.example`](backend/.env.example)).
@@ -133,8 +127,8 @@ La CLI lee la configuración de `backend\.env` (ver [`.env.example`](backend/.en
 | ---------- | --------------------------- | --------------------------------------------------------------- |
 | `fake`     | Gratis                      | Determinista. Solo reconoce los tonos del set de demo.          |
 | `shazam`   | Gratis                      | **API no oficial** (`shazamio`). Puede dejar de funcionar.      |
-| `acrcloud` | Prueba gratuita             | Clave y secreto en Ajustes o en `SETID_ACRCLOUD_*`.             |
-| `audd`     | Unas pocas consultas gratis | Token en Ajustes o en `SETID_AUDD_API_TOKEN`. Sin confianza.    |
+| `acrcloud` | Prueba gratuita             | Clave y secreto en Ajustes o en `WAVE_ACRCLOUD_*`.              |
+| `audd`     | Unas pocas consultas gratis | Token en Ajustes o en `WAVE_AUDD_API_TOKEN`. Sin confianza.     |
 
 Un set de una hora con el paso por defecto (30 s) son unas 120 consultas.
 
@@ -217,23 +211,21 @@ flowchart LR
 ```
 
 Los datos de la app viven en `%LOCALAPPDATA%\Wave\` (en el Mac,
-`~/Library/Application Support/Wave/`). Si existe la carpeta de SetID y aún no la de Wave, se
-renombra al abrir la app; si no se puede (SetID sigue abierto), se sigue usando la de SetID. Los
-archivos internos (`setid.db`, el paquete `setid` y las variables `SETID_*`) conservan el nombre:
+`~/Library/Application Support/Wave/`):
 
-| Ruta             | Contenido                                                 |
-| ---------------- | --------------------------------------------------------- |
-| `setid.db`       | Historial, tracklists, cachés y presupuesto diario        |
-| `settings.json`  | Ajustes (las claves van al Administrador de credenciales) |
-| `logs\setid.log` | Registro en JSON, rotativo y sin secretos                 |
-| `tmp\`           | Audio temporal; se borra al terminar cada trabajo         |
+| Ruta            | Contenido                                                 |
+| --------------- | --------------------------------------------------------- |
+| `wave.db`       | Historial, tracklists, cachés y presupuesto diario        |
+| `settings.json` | Ajustes (las claves van al Administrador de credenciales) |
+| `logs\wave.log` | Registro en JSON, rotativo y sin secretos                 |
+| `tmp\`          | Audio temporal; se borra al terminar cada trabajo         |
 
 ```text
-SetID/
+Wave/
 ├── backend/
 │   ├── packaging/        Spec de PyInstaller y puntos de entrada del ejecutable
 │   ├── scripts/          Build del ejecutable y generación del icono
-│   ├── src/setid/
+│   ├── src/waveapp/
 │   │   ├── app/          Ventana de pywebview y puente con la interfaz
 │   │   ├── audio/        ffmpeg, segmentación y set de demo
 │   │   ├── db/           SQLite, migraciones de Alembic y presupuesto
@@ -284,8 +276,8 @@ O dentro de la app real, con el servidor de Vite en marcha:
 
 ```powershell
 cd backend
-$env:SETID_DEV_URL = "http://localhost:5173"
-uv run setid-app
+$env:WAVE_DEV_URL = "http://localhost:5173"
+uv run wave-app
 ```
 
 El logo se regenera con `uv run python scripts/make_icon.py` (iconos `.ico` y `.icns` y

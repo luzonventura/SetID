@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from setid import proc
-from setid.workdir import job_workdir, purge_stale
+from waveapp import proc
+from waveapp.workdir import job_workdir, purge_stale
 
 
 def test_workdir_is_removed_on_success_and_on_error(tmp_path: Path) -> None:
@@ -60,4 +60,4 @@ def test_proc_run_times_out() -> None:
 
 def test_proc_run_reports_missing_program() -> None:
     with pytest.raises(proc.ProgramNotFound):
-        proc.run(["setid-programa-que-no-existe"], timeout=5)
+        proc.run(["wave-programa-que-no-existe"], timeout=5)

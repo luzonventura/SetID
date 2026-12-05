@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from setid.audio.segment import iter_segments, pcm_duration, segment_starts
 from tests.helpers import counter_pcm
+from waveapp.audio.segment import iter_segments, pcm_duration, segment_starts
 
 
 def test_segment_starts_one_hour() -> None:

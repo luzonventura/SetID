@@ -1,6 +1,6 @@
 # Seguridad de Wave
 
-Wave (antes SetID) es una app de escritorio de uso personal para Windows. No tiene servidor ni cuentas: todo
+Wave es una app de escritorio de uso personal para Windows. No tiene servidor ni cuentas: todo
 corre en el equipo del usuario, que es a la vez el único usuario y el administrador. Este
 documento resume el modelo de amenazas (STRIDE), las mitigaciones que hay en el código y los
 riesgos que se aceptan.
@@ -8,7 +8,7 @@ riesgos que se aceptan.
 ## Comunicar un problema
 
 No abras un *issue* público. Usa el reporte privado de vulnerabilidades de GitHub:
-[Report a vulnerability](https://github.com/luzonventura/SetID/security/advisories/new). Indica
+[Report a vulnerability](https://github.com/luzonventura/Wave/security/advisories/new). Indica
 la versión o el commit afectado, los pasos para reproducirlo y el impacto. No publiques pruebas
 de concepto antes de que haya una corrección.
 
@@ -25,14 +25,14 @@ flowchart LR
     UI -- "solo imágenes y audio<br/>(frontera 5)" --> CDN["Apple<br/>*.mzstatic.com · *.itunes.apple.com"]
     UI -- "iframes aislados<br/>(frontera 6)" --> PLAYERS["Reproductores oficiales<br/>YouTube · SoundCloud"]
     MEDIA["Servidor local (localhost)<br/>interfaz y audio propio"] -- "sirve<br/>(frontera 7)" --> UI
-    CORE --> DATA[("%LOCALAPPDATA%\Wave<br/>setid.db · settings.json<br/>logs · tmp")]
+    CORE --> DATA[("%LOCALAPPDATA%\Wave<br/>wave.db · settings.json<br/>logs · tmp")]
     API --> CRED["Administrador de<br/>credenciales"]
 ```
 
 | Activo | Dónde vive |
 |--------|------------|
 | Claves de ACRCloud y AudD | Administrador de credenciales de Windows (`keyring`), o variables de entorno en desarrollo |
-| Historial y tracklists | `setid.db` (SQLite) |
+| Historial y tracklists | `wave.db` (SQLite) |
 | Audio descargado o elegido | `tmp\job-<uuid>\`, solo mientras dura el trabajo |
 | Integridad del equipo | Procesos externos lanzados por la app |
 
@@ -51,7 +51,7 @@ ffmpeg en sí mismos.
 
 | Amenaza | Mitigación |
 |---------|------------|
-| La ventana carga una web remota que se hace pasar por la interfaz y usa el puente con Python | La ventana solo carga la interfaz compilada (`frontend/dist`) desde el servidor local de la app, en `http://localhost:<puerto aleatorio>` (`app/media.py`; desde `localhost` y no desde la IP porque YouTube rechaza sus reproductores en páginas servidas desde una IP), o, en desarrollo, `SETID_DEV_URL`, que solo admite `http://localhost` o `127.0.0.1` (`app/desktop.py`, `dev_url`). `OPEN_EXTERNAL_LINKS_IN_BROWSER`, `ALLOW_FILE_URLS` y `ALLOW_DOWNLOADS` están desactivados, así que la página no navega fuera de sí misma. |
+| La ventana carga una web remota que se hace pasar por la interfaz y usa el puente con Python | La ventana solo carga la interfaz compilada (`frontend/dist`) desde el servidor local de la app, en `http://localhost:<puerto aleatorio>` (`app/media.py`; desde `localhost` y no desde la IP porque YouTube rechaza sus reproductores en páginas servidas desde una IP), o, en desarrollo, `WAVE_DEV_URL`, que solo admite `http://localhost` o `127.0.0.1` (`app/desktop.py`, `dev_url`). `OPEN_EXTERNAL_LINKS_IN_BROWSER`, `ALLOW_FILE_URLS` y `ALLOW_DOWNLOADS` están desactivados, así que la página no navega fuera de sí misma. |
 | Un enlace parecido a YouTube/SoundCloud apunta a otro host (`youtube.com.evil`, `user@host`, puertos…) | Lista blanca **exacta** de hosts, sin credenciales ni puerto, solo `http(s)`, sin espacios, caracteres de control ni `\`, y como mucho 2048 caracteres (`sources/url.py`). |
 | Un enlace corto de SoundCloud redirige a un sitio arbitrario | Se resuelve con `follow_redirects=False` y **un único salto**; el destino vuelve a pasar por la lista blanca y tiene que ser un track de SoundCloud (`resolve_source`, `pipeline.http_redirect_resolver`). |
 | yt-dlp resuelve la URL con un extractor inesperado | Tras pedir los metadatos se exige `extractor_key` `youtube` o `soundcloud`, `_type` `video`, que no sea un directo y una duración conocida y por debajo del límite (`sources/ytdlp.py`, `parse_metadata`). |
@@ -71,8 +71,8 @@ ffmpeg en sí mismos.
 ### Repudiation (repudio)
 
 Al ser una app monousuario, el repudio no es un riesgo relevante. Aun así, cada trabajo queda
-registrado en `setid.db` (fuente, proveedor, estado, mensajes de error) y los eventos en
-`logs\setid.log`, en JSON y con rotación (1 MB × 4) para poder diagnosticar
+registrado en `wave.db` (fuente, proveedor, estado, mensajes de error) y los eventos en
+`logs\wave.log`, en JSON y con rotación (1 MB × 4) para poder diagnosticar
 (`logging_setup.py`).
 
 ### Information disclosure (divulgación de información)
@@ -85,7 +85,7 @@ registrado en `setid.db` (fuente, proveedor, estado, mensajes de error) y los ev
 | El audio del usuario o descargado se queda en disco | Cada trabajo usa `tmp\job-<uuid>\`, que se borra en un `finally` aunque el trabajo falle o se cancele, con reintentos por los bloqueos típicos de Windows. Al arrancar se purgan restos de más de 6 h (p. ej. si el proceso murió) (`workdir.py`). |
 | Ruta real de un archivo soltado | Solo la conoce Python (`pywebviewFullPath`); la página recibe el trabajo ya creado (`handle_drop`). |
 | Otro programa o una web lee archivos del disco a través del servidor local | El servidor (`app/media.py`) solo escucha en el loopback (`127.0.0.1` y `::1`), en un puerto aleatorio. De la interfaz solo sirve archivos de su carpeta (se rechaza cualquier ruta que salga de ella). De audio solo sirve los archivos de los sets analizados, cada uno detrás de un token aleatorio de 128 bits: en la URL no hay rutas del disco ni forma de pedir otro archivo. Solo admite `GET` y `HEAD`, y exige que la cabecera `Host` sea la suya (frente a *DNS rebinding* desde una web abierta en el navegador). Se cierra con la app. |
-| La forma de onda guarda el audio | Solo se guardan tres bandas de 2400 valores de 0-255 por set (unos 7 KB, tabla `waveform`). Se calcula durante el análisis a partir del WAV temporal; para los sets antiguos, el audio se descarga a un directorio temporal que se borra siempre, igual que al analizar (`jobs/manager.py`, `_waveform_for`). |
+| La forma de onda guarda el audio | Solo se guardan tres bandas de 2400 valores de 0-255 por set (unos 7 KB, tabla `waveform`). Se calcula durante el análisis a partir del audio temporal; para los sets antiguos, el audio se descarga a un directorio temporal que se borra siempre, igual que al analizar (`jobs/manager.py`, `_waveform_for`). |
 | Las claves de ACRCloud acaban en otro servidor cambiando el host en Ajustes | El host solo se acepta si tiene la forma `identify-*.acrcloud.com` (o `.cn`); si no, el proveedor se niega a enviar nada (`providers/acrcloud.py`). |
 | Envío del audio a terceros | Con Shazam la huella se calcula en local y solo se envía la firma. Con ACRCloud se firma la petición con HMAC y el secreto no viaja. Los proveedores solo reciben fragmentos cortos del set. |
 | Una URL de carátula maliciosa (otro host, `javascript:`, rastreo) llega a un `<img>` | La URL se valida dos veces, en Python (`artwork.py`, `safe_artwork_url`) y en la interfaz (`lib/cover.ts`): solo `https`, sin credenciales ni puerto y con host `*.mzstatic.com`; se descartan query y fragmento. La CSP solo permite imágenes de ese origen y se cargan con `referrerPolicy="no-referrer"`. |
@@ -111,7 +111,7 @@ registrado en `setid.db` (fuente, proveedor, estado, mensajes de error) y los ev
 | JavaScript inyectado (XSS) que usa el puente | CSP en el `index.html` del build: `default-src 'self'`, `script-src 'self'`, sin `unsafe-inline` ni `unsafe-eval` (en el Mac sí lleva `unsafe-eval`, ver *Riesgos residuales*), `img-src 'self' data: https://*.mzstatic.com`, `media-src 'self' https://*.itunes.apple.com` y `frame-src https://www.youtube-nocookie.com https://w.soundcloud.com` (únicas excepciones: carátulas, preescuchas y los reproductores oficiales; el audio de los archivos propios lo sirve el mismo origen que la interfaz), `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'` (`frontend/vite.config.ts`). |
 | Un reproductor incrustado (YouTube, SoundCloud) intenta llegar al puente | Son de otro origen, así que el navegador no les deja tocar la página ni `window.pywebview`. Además van con `sandbox` (solo `allow-scripts allow-same-origin allow-presentation`): no pueden navegar la ventana de la app hacia otra web ni abrir ventanas nuevas. La página los controla solo con `postMessage`, aceptando únicamente mensajes de su iframe y de su origen exacto (`lib/setPlayer.ts`), y no carga ningún script de YouTube ni de SoundCloud. |
 | Abrir URLs o programas arbitrarios desde la interfaz (`file:///…calc.exe`) | `open_external` solo abre en el navegador del sistema URLs `https` sin credenciales ni puerto y con host en una lista blanca: YouTube, SoundCloud, Beatport y Spotify (`links.py`, `is_allowed_external`). |
-| Herramientas de desarrollo en producción | Las DevTools solo se abren con `SETID_DEBUG`. |
+| Herramientas de desarrollo en producción | Las DevTools solo se abren con `WAVE_DEBUG`. |
 
 ## Cadena de suministro y CI
 
@@ -149,5 +149,5 @@ registrado en `setid.db` (fuente, proveedor, estado, mensajes de error) y los ev
   scripts inline ni de otros orígenes, y la interfaz no tiene ningún `eval` propio ni convierte
   texto de terceros en código, así que la excepción solo pesaría si ya hubiera un XSS. Solo
   afecta al build hecho en un Mac (`scriptSrc` en `frontend/vite.config.ts`).
-- **Los datos locales no están cifrados.** `setid.db`, `settings.json` y los logs son legibles por
+- **Los datos locales no están cifrados.** `wave.db`, `settings.json` y los logs son legibles por
   cualquier proceso del mismo usuario. Contienen títulos y enlaces, no audio ni claves.

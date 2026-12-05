@@ -7,14 +7,14 @@ from collections.abc import Iterator
 
 import pytest
 
-from setid.audio.segment import Segment
-from setid.models import Match
-from setid.providers.base import (
+from waveapp.audio.segment import Segment
+from waveapp.models import Match
+from waveapp.providers.base import (
     PermanentProviderError,
     RetryableProviderError,
     SegmentProviderError,
 )
-from setid.recognize import (
+from waveapp.recognize import (
     BudgetExhaustedError,
     FixedBudget,
     RetryPolicy,

@@ -1,4 +1,4 @@
-"""Genera el logo de Wave: ``setid.ico`` (Windows), ``setid.icns`` (Mac), ``favicon.svg`` y un
+"""Genera el logo de Wave: ``wave.ico`` (Windows), ``wave.icns`` (Mac), ``favicon.svg`` y un
 PNG grande.
 
 Sin dependencias: rasteriza la geometría con supermuestreo y escribe PNG/ICO a mano, así
@@ -7,8 +7,7 @@ el icono se puede regenerar en cualquier máquina.
     uv run python scripts/make_icon.py
 
 El logo: un anillo (disco / barrido de reconocimiento) con un hueco arriba a la derecha y tres
-barras de ecualizador en el centro (lo que suena), en azul hielo sobre azul noche. Es de la
-misma familia que Crate: mismo anillo y misma rejilla, con su propio símbolo y color.
+barras de ecualizador en el centro (lo que suena), en azul hielo sobre azul noche.
 """
 
 from __future__ import annotations
@@ -19,10 +18,10 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ICO_PATH = ROOT / "backend" / "src" / "setid" / "app" / "assets" / "setid.ico"
+ICO_PATH = ROOT / "backend" / "src" / "waveapp" / "app" / "assets" / "wave.ico"
 ICNS_PATH = ICO_PATH.with_suffix(".icns")
 SVG_PATH = ROOT / "frontend" / "public" / "favicon.svg"
-PNG_PATH = ROOT / "backend" / "src" / "setid" / "app" / "assets" / "setid-256.png"
+PNG_PATH = ROOT / "backend" / "src" / "waveapp" / "app" / "assets" / "wave-256.png"
 
 SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 

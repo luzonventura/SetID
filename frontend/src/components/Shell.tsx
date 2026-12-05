@@ -103,7 +103,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         <div className="mx-auto flex h-12 max-w-[1400px] items-stretch justify-between gap-6 px-5 sm:px-10">
           <a href="#/" className="group flex items-center gap-2.5" aria-label="Wave, inicio">
             <Logo className="size-5 transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:rotate-[240deg]" />
-            {/* Como Crate («Crate.»): el nombre y un punto del color de la app. */}
+            {/* El nombre y un punto del color de la app. */}
             <span className="display text-[1.35rem] leading-none">
               Wave<span className="text-signal">.</span>
             </span>

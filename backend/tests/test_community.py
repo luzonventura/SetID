@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from setid.community import (
+from waveapp.community import (
     HintKind,
     ParsedTrack,
     parse_community,

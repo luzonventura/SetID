@@ -11,7 +11,8 @@ import httpx
 import pytest
 import respx
 
-from setid.artwork import (
+from tests.helpers import tone_frames, wav_bytes
+from waveapp.artwork import (
     LOOKUP_INTERVAL_S,
     NO_MEDIA,
     ArtworkFinder,
@@ -20,18 +21,17 @@ from setid.artwork import (
     safe_artwork_url,
     safe_preview_url,
 )
-from setid.audio.demo import DEMO_CATALOG
-from setid.providers import acrcloud, audd, shazam
-from setid.providers.acrcloud import ACRCloudProvider
-from setid.providers.audd import AudDProvider
-from setid.providers.base import (
+from waveapp.audio.demo import DEMO_CATALOG
+from waveapp.providers import acrcloud, audd, shazam
+from waveapp.providers.acrcloud import ACRCloudProvider
+from waveapp.providers.audd import AudDProvider
+from waveapp.providers.base import (
     PermanentProviderError,
     QuotaExceededError,
     RetryableProviderError,
     SegmentProviderError,
 )
-from setid.providers.fake import FakeProvider, analyze_tone
-from tests.helpers import tone_frames, wav_bytes
+from waveapp.providers.fake import FakeProvider, analyze_tone
 
 # --- Fake ---------------------------------------------------------------------------------
 

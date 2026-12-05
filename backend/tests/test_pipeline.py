@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from setid.audio.demo import DemoPart, generate_demo_set
-from setid.audio.ffmpeg import InvalidAudioError
-from setid.cli import format_result, main
-from setid.config import Settings
-from setid.models import EntrySource, Match
-from setid.pipeline import Phase, Progress, run_pipeline
-from setid.providers.base import PermanentProviderError
-from setid.providers.fake import FakeProvider
-from setid.recognize import BudgetExhaustedError, FixedBudget
+from waveapp.audio.demo import DemoPart, generate_demo_set
+from waveapp.audio.ffmpeg import InvalidAudioError
+from waveapp.cli import format_result, main
+from waveapp.config import Settings
+from waveapp.models import EntrySource, Match
+from waveapp.pipeline import Phase, Progress, run_pipeline
+from waveapp.providers.base import PermanentProviderError
+from waveapp.providers.fake import FakeProvider
+from waveapp.recognize import BudgetExhaustedError, FixedBudget
 
 pytestmark = pytest.mark.ffmpeg
 
@@ -100,7 +100,7 @@ def test_cli_prints_tracklist(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("SETID_DATA_DIR", str(tmp_path / "cli-data"))
+    monkeypatch.setenv("WAVE_DATA_DIR", str(tmp_path / "cli-data"))
     assert main(["--provider", "fake", "-q", str(demo_mp3)]) == 0
     out = capsys.readouterr().out
     assert "Lumen Grid – Night Shift" in out
@@ -114,9 +114,9 @@ def test_cli_rejects_bad_url(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_format_result_handles_empty_tracklist(demo_mp3: Path) -> None:
-    from setid.models import SourceType
-    from setid.pipeline import PipelineResult
-    from setid.recognize import RecognitionStats
+    from waveapp.models import SourceType
+    from waveapp.pipeline import PipelineResult
+    from waveapp.recognize import RecognitionStats
 
     text = format_result(
         PipelineResult(

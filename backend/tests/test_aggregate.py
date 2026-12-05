@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from setid.aggregate import (
+from waveapp.aggregate import (
     AggregationParams,
     aggregate,
     normalize_artist,
@@ -20,7 +20,7 @@ from setid.aggregate import (
     normalize_title,
     same_track,
 )
-from setid.models import EntrySource, Match, SegmentResult, TracklistEntry
+from waveapp.models import EntrySource, Match, SegmentResult, TracklistEntry
 
 STEP = 30.0
 

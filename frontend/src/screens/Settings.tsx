@@ -37,7 +37,7 @@ const PROVIDERS: {
     id: 'fake',
     name: 'Demo',
     cost: 'Sin red',
-    note: 'Solo reconoce el set sintético de pruebas (setid --make-demo).',
+    note: 'Solo reconoce el set sintético de pruebas (wave --make-demo).',
   },
 ]
 

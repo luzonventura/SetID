@@ -1,7 +1,7 @@
 import pytest
 
-from setid.models import SourceType
-from setid.sources.url import (
+from waveapp.models import SourceType
+from waveapp.sources.url import (
     CanonicalSource,
     InvalidUrlError,
     ShortLink,

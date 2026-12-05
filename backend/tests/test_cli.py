@@ -1,8 +1,8 @@
-from setid.cli import format_result
-from setid.community import parse_community
-from setid.models import EntrySource, SourceType, TracklistEntry
-from setid.pipeline import PipelineResult
-from setid.recognize import RecognitionStats
+from waveapp.cli import format_result
+from waveapp.community import parse_community
+from waveapp.models import EntrySource, SourceType, TracklistEntry
+from waveapp.pipeline import PipelineResult
+from waveapp.recognize import RecognitionStats
 
 
 def entry(

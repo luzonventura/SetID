@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from setid import proc
-from setid.audio import ffmpeg
-from setid.config import Settings
-from setid.proc import ProcessResult
-from setid.sources import ytdlp
-from setid.sources.url import CanonicalSource, parse_source_url
+from waveapp import proc
+from waveapp.audio import ffmpeg
+from waveapp.config import Settings
+from waveapp.proc import ProcessResult
+from waveapp.sources import ytdlp
+from waveapp.sources.url import CanonicalSource, parse_source_url
 
 VID = "dQw4w9WgXcQ"
 
