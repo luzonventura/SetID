@@ -118,6 +118,14 @@ La CLI lee la configuración de `backend\.env` (ver [`.env.example`](backend/.en
 Cada set recorre el análisis de arriba abajo: del enlace o el archivo al tracklist, con la comunidad y las carátulas como extras.
 
 ```mermaid
+---
+config:
+  markdownAutoWrap: false
+  flowchart:
+    htmlLabels: true
+    curve: basis
+    wrappingWidth: 400
+---
 flowchart TB
     IN[/"<b>Un set</b><br/>enlace de YouTube o SoundCloud,<br/>o archivo de audio"/]
     UI["<b>App de escritorio</b><br/>React en WebView2"]
