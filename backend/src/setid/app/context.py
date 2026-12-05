@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy import Engine
 
 from setid.app.bridge import Api
+from setid.app.media import LocalServer
 from setid.artwork import ArtworkFinder
 from setid.db.engine import open_database
 from setid.jobs.manager import ArtworkFactory, JobManager, ProviderFactory
@@ -27,9 +28,12 @@ class AppContext:
     manager: JobManager
     api: Api
     log_path: Path | None
+    # Sirve la interfaz (en http://localhost) y el audio de los archivos propios.
+    server: LocalServer
 
     def close(self) -> None:
         self.manager.stop()
+        self.server.close()
         self.engine.dispose()
 
 
@@ -53,5 +57,6 @@ def create_app(
         artwork_factory=artwork_factory,
     )
     manager.start()
+    server = LocalServer()
     log.info("app iniciada")
-    return AppContext(store, engine, manager, Api(manager, store), log_path)
+    return AppContext(store, engine, manager, Api(manager, store, server=server), log_path, server)

@@ -221,8 +221,8 @@ export function Settings() {
           </span>
         </h1>
         <p className="voice mt-3 max-w-2xl animate-rise text-2xl leading-snug text-fog [animation-delay:120ms]">
-          Cómo escucha SetID tus sets: quién identifica, cuántas consultas gasta y cómo agrupa lo
-          que encuentra.
+          Cómo escucha Wave tus sets: quién identifica, cuántas consultas gasta y cómo agrupa lo que
+          encuentra.
         </p>
       </header>
 

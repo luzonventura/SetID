@@ -3,7 +3,16 @@
 
 import type { RawApi } from './bridge'
 import { emitBridgeEvent } from './bridge'
-import type { Community, Entry, Hint, Job, JobDetail, SecretName, SettingsView } from './types'
+import type {
+  Community,
+  Entry,
+  Hint,
+  Job,
+  JobDetail,
+  SecretName,
+  SettingsView,
+  WaveformData,
+} from './types'
 import { EMPTY_COMMUNITY } from './types'
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string }
@@ -274,6 +283,39 @@ function mockPreview(artist: string, title: string): string | null {
   return url
 }
 
+/** Forma de onda inventada para la demo: cada track con su energía, intros, breaks y drops. */
+function mockWaveform(
+  rows: { start_s: number; end_s: number; source: string }[],
+  duration: number,
+  buckets = 2400,
+): WaveformData {
+  const bytes = new Uint8Array(buckets * 3)
+  let seed = 9
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  for (let i = 0; i < buckets; i++) {
+    const t = (i / buckets) * duration
+    const row = rows.find((r) => t >= r.start_s && t < r.end_s + 30)
+    // Dentro del track: 0..1 desde que empieza; un break hacia la mitad y el drop después.
+    const into = row ? (t - row.start_s) / Math.max(1, row.end_s + 30 - row.start_s) : 0.5
+    const breakdown = into > 0.45 && into < 0.58
+    const intro = into < 0.08
+    const base = row ? (row.source === 'unknown' ? 0.6 : 0.85) : 0.5
+    const jitter = () => 0.82 + rand() * 0.18
+    const low = breakdown ? 0.12 : intro ? 0.55 : base
+    const mid = breakdown ? 0.55 : base * 0.92
+    const high = breakdown ? 0.35 : intro ? 0.5 : base * 0.78
+    bytes[i] = Math.min(255, Math.round(255 * low * jitter()))
+    bytes[buckets + i] = Math.min(255, Math.round(255 * mid * jitter()))
+    bytes[2 * buckets + i] = Math.min(255, Math.round(255 * high * jitter()))
+  }
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return { buckets, bands: btoa(binary) }
+}
+
 function decorate(job: Job, rows: typeof SAMPLE, community: Community): Entry[] {
   // Como en Python: no se sugiere un track que la huella ya ha identificado en el set.
   const known = new Set(
@@ -317,6 +359,8 @@ export function createMockApi(options: MockOptions = {}): RawApi {
   const tracks = new Map<number, Entry[]>()
   const communities = new Map<number, Community>()
   const timers = new Map<number, ReturnType<typeof setInterval>>()
+  const waves = new Map<number, WaveformData>()
+  const building = new Set<number>()
   const secrets: Record<SecretName, boolean> = {
     acrcloud_access_key: false,
     acrcloud_access_secret: false,
@@ -494,6 +538,36 @@ export function createMockApi(options: MockOptions = {}): RawApi {
       emitBridgeEvent({ type: 'job_deleted', job_id: id })
       return ok(null)
     },
+    async get_waveform(id) {
+      if (!jobs.has(id)) return fail('El trabajo no existe.')
+      return ok({ waveform: waves.get(id) ?? null, building: building.has(id) })
+    },
+    async build_waveform(id) {
+      const job = jobs.get(id)
+      if (!job) return fail('El trabajo no existe.')
+      if (building.has(id)) return ok(null)
+      building.add(id)
+      emitBridgeEvent({ type: 'waveform', job_id: id, status: 'building' })
+      setTimeout(() => {
+        building.delete(id)
+        waves.set(id, mockWaveform(SAMPLE, job.duration_s ?? 1800))
+        emitBridgeEvent({ type: 'waveform', job_id: id, status: 'ready' })
+      }, 1200)
+      return ok(null)
+    },
+    async open_player(id) {
+      const job = jobs.get(id)
+      if (!job) return fail('El trabajo no existe.')
+      // En la demo los enlaces suenan con un vídeo corto de YouTube; los archivos no existen.
+      if (job.source_type === 'youtube') return ok({ kind: 'youtube', video_id: 'jNQXAC9IVRw' })
+      if (job.source_type === 'soundcloud') {
+        return ok({ kind: 'soundcloud', url: 'https://soundcloud.com/forss/flickermood' })
+      }
+      return ok({
+        kind: 'none',
+        reason: 'En la demo del navegador los archivos propios no se pueden reproducir.',
+      })
+    },
     async set_seen(artist, title, seen) {
       const key = trackKey(artist, title)
       if (seen) mockSeen.add(key)
@@ -554,7 +628,7 @@ export function createMockApi(options: MockOptions = {}): RawApi {
     async app_info() {
       return ok({
         version: '0.1.0 (simulado)',
-        data_dir: '%LOCALAPPDATA%\\SetID',
+        data_dir: '%LOCALAPPDATA%\\Wave',
         legal_notice:
           'Herramienta de uso personal. Descargar contenido de YouTube puede contravenir sus términos de servicio; la opción recomendada es usar tu propio archivo. El audio nunca se almacena ni se redistribuye.',
       })

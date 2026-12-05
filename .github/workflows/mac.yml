@@ -1,4 +1,4 @@
-# Instalador para Mac (Apple Silicon): SetID.app dentro de un .dmg.
+# Instalador para Mac (Apple Silicon): Wave.app dentro de un .dmg.
 #
 # Se lanza a mano (Actions → Mac → Run workflow) o al subir una etiqueta v*; con etiqueta,
 # el .dmg se adjunta además a la release de GitHub. En los pull requests solo corre si tocan
@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   dmg:
-    name: SetID.app y .dmg
+    name: Wave.app y .dmg
     runs-on: macos-15
     timeout-minutes: 40
     # Escritura solo para adjuntar el .dmg a la release cuando se sube una etiqueta.
@@ -87,7 +87,7 @@ jobs:
           echo "SETID_FFMPEG_DIR=$dir" >> "$GITHUB_ENV"
 
       # Interfaz (npm ci + build), PyInstaller, comprobaciones del .app y create-dmg.
-      - name: Construir SetID.app y el .dmg
+      - name: Construir Wave.app y el .dmg
         run: uv run --with pillow python scripts/build_app.py --dmg
 
       - name: Nombre del .dmg
@@ -96,7 +96,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: SetID-mac
+          name: Wave-mac
           path: backend/${{ steps.dmg.outputs.path }}
           if-no-files-found: error
           retention-days: 30
@@ -104,7 +104,7 @@ jobs:
       # El fondo, aparte, para revisarlo sin montar el .dmg.
       - uses: actions/upload-artifact@v7
         with:
-          name: SetID-mac-dmg-background
+          name: Wave-mac-dmg-background
           path: backend/build/dmg/background*.png
           retention-days: 7
 
@@ -117,6 +117,6 @@ jobs:
           DMG: ${{ steps.dmg.outputs.path }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "SetID $TAG" --generate-notes
+            gh release create "$TAG" --title "Wave $TAG" --generate-notes
           fi
           gh release upload "$TAG" "$DMG" --clobber

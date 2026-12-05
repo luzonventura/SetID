@@ -7,9 +7,10 @@ import pytest
 
 from setid import proc
 from setid.audio import ffmpeg
+from setid.config import Settings
 from setid.proc import ProcessResult
 from setid.sources import ytdlp
-from setid.sources.url import parse_source_url
+from setid.sources.url import CanonicalSource, parse_source_url
 
 VID = "dQw4w9WgXcQ"
 
@@ -48,6 +49,21 @@ def test_parse_metadata_ok() -> None:
 def test_parse_metadata_rejects(overrides: dict[str, object]) -> None:
     with pytest.raises(ytdlp.SourceRejected):
         ytdlp.parse_metadata(info(**overrides), max_duration_s=4 * 3600)
+
+
+def test_sets_of_up_to_fifteen_hours_are_accepted() -> None:
+    limit = Settings().max_duration_s
+    assert ytdlp.parse_metadata(info(duration=15 * 3600), max_duration_s=limit)
+    with pytest.raises(ytdlp.SourceRejected, match="15 horas"):
+        ytdlp.parse_metadata(info(duration=15 * 3600 + 1), max_duration_s=limit)
+
+
+def test_long_sets_get_more_time_to_download_and_convert() -> None:
+    settings = Settings()
+    base = settings.download_timeout_s
+    assert settings.timeout_for(base, None) == base
+    assert settings.timeout_for(base, 3600) == base
+    assert settings.timeout_for(base, 12 * 3600) == 6 * base
 
 
 def test_parse_metadata_rejects_garbage() -> None:
@@ -121,3 +137,25 @@ def test_validate_enforces_size_limit(tmp_path: Path) -> None:
     big.write_bytes(b"\x00" * 2048)
     with pytest.raises(ffmpeg.InvalidAudioError, match="límite"):
         ffmpeg.validate_local_file(big, max_bytes=1024, max_duration_s=3600)
+
+
+def test_soundcloud_comments_get_time_according_to_how_many_there_are() -> None:
+    yt = parse_source_url("https://www.youtube.com/watch?v=" + VID)
+    sc = parse_source_url("https://soundcloud.com/forss/flickermood")
+    assert isinstance(yt, CanonicalSource) and isinstance(sc, CanonicalSource)
+    assert ytdlp.community_timeout(yt, 180, 50_000) == 180
+    assert ytdlp.community_timeout(sc, 180, 40) == 180
+    assert ytdlp.community_timeout(sc, 180, 4000) == 60 + 200 * 2
+    assert ytdlp.community_timeout(sc, 180, 10**6) == 15 * 60
+    assert ytdlp.community_timeout(sc, 180, None) == 7.5 * 60
+
+
+def test_metadata_keeps_the_comment_count() -> None:
+    meta = ytdlp.parse_metadata(info(comment_count=1234), max_duration_s=4 * 3600)
+    assert meta.comment_count == 1234
+    assert ytdlp.parse_metadata(info(), max_duration_s=4 * 3600).comment_count is None
+
+
+def test_community_json_keeps_the_uploader_id() -> None:
+    data = ytdlp.parse_community_json(json.dumps({"uploader_id": 77, "comments": []}))
+    assert data.uploader_id == "77"

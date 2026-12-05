@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import math
+import sys
 import wave
 from array import array
 from pathlib import Path
@@ -26,12 +27,11 @@ def wav_bytes(frames: bytes, rate: int = 44_100) -> bytes:
     return buffer.getvalue()
 
 
-def write_wav(path: Path, frames: bytes, rate: int = 44_100) -> Path:
-    path.write_bytes(wav_bytes(frames, rate))
+def counter_pcm(path: Path, seconds: int) -> Path:
+    """Audio normalizado (PCM sin cabecera) en el que cada muestra vale su segundo, para
+    comprobar posiciones."""
+    samples = array("h", (s for s in range(seconds) for _ in range(44_100)))
+    if sys.byteorder == "big":
+        samples.byteswap()
+    path.write_bytes(samples.tobytes())
     return path
-
-
-def counter_wav(path: Path, seconds: int, rate: int = 44_100) -> Path:
-    """WAV en el que cada muestra vale su segundo, para comprobar posiciones."""
-    samples = array("h", (s for s in range(seconds) for _ in range(rate)))
-    return write_wav(path, samples.tobytes(), rate)

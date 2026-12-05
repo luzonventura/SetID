@@ -308,3 +308,137 @@ def test_mashup_note_is_kept_in_hints() -> None:
     result = parse_community("0:00 A - One\n1:00 B - Two /W C - Acapella\n2:00 D - Three", [])
     assert result.tracklist[1].note == "C - Acapella"
     assert result.tracklist[1].title == "Two"
+
+
+# --- SoundCloud: comentarios en la onda ----------------------------------------------------
+
+
+def sc(
+    text: str, at: float, id: str, author: str = "fan", created: float = 0, **extra: Any
+) -> dict[str, Any]:
+    """Comentario de SoundCloud como lo da yt-dlp: sin likes ni padre, con su punto en la onda."""
+    return {
+        "id": id,
+        "text": text,
+        "author": author,
+        "author_id": extra.pop("author_id", f"id-{author}"),
+        "start_time": at,
+        "timestamp": created,
+        **extra,
+    }
+
+
+def test_soundcloud_question_and_answer_on_the_waveform() -> None:
+    result = parse_community(
+        None,
+        [
+            sc("ID? 🔥", at=1395, id="q", author="raver", created=100),
+            sc("@raver: Daniel Insogna - Hold On", at=1395, id="r", author="digger", created=200),
+        ],
+    )
+    [hint] = result.hints
+    assert hint.kind is HintKind.REPLY
+    assert hint.start_s == 1395
+    assert (hint.artist, hint.title) == ("Daniel Insogna", "Hold On")
+    assert hint.origin == "respuesta de digger"
+
+
+def test_soundcloud_answer_a_few_seconds_away_still_counts() -> None:
+    result = parse_community(
+        None,
+        [
+            sc("what's this tune??", at=600, id="q", created=1),
+            sc("it's Toman - Bounce", at=612, id="r", author="digger", created=2),
+        ],
+    )
+    [hint] = result.hints
+    assert (hint.kind, hint.start_s, hint.title) == (HintKind.REPLY, 600, "Bounce")
+
+
+def test_soundcloud_answer_far_away_or_older_is_not_a_reply() -> None:
+    result = parse_community(
+        None,
+        [
+            sc("ID?", at=600, id="q", created=50),
+            sc("Toman - Bounce", at=900, id="far", author="a", created=60),
+            sc("Cris Ocana - Brasuca Vibes", at=600, id="old", author="b", created=10),
+        ],
+    )
+    assert {(h.kind, h.start_s, h.title) for h in result.hints} == {
+        (HintKind.COMMENT, 900, "Bounce"),
+        (HintKind.COMMENT, 600, "Brasuca Vibes"),
+    }
+
+
+def test_soundcloud_mention_on_the_waveform_without_a_question() -> None:
+    [hint] = parse_community(None, [sc("Joey Harmless - So Shady 🔥🔥", at=120, id="c")]).hints
+    assert (hint.kind, hint.start_s, hint.artist) == (HintKind.COMMENT, 120, "Joey Harmless")
+    assert hint.origin == "comentario de fan"
+
+
+def test_soundcloud_typed_time_wins_over_the_waveform_point() -> None:
+    [hint] = parse_community(None, [sc("45:10 Toman - Bounce", at=30, id="c")]).hints
+    assert hint.start_s == 2710
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "wow - insane",
+        "Wow - insane!!",
+        "omg this - is fire",
+        "Banger - absolute tune",
+        "great set",
+        # Comentarios reales de SoundCloud.
+        "I have heard to your record - very much it was pleasant to me!)",
+        "@x: NIce man - check http://soundcloud.com/someone/a-track",
+        "@leah-pink: Yeah it's pretty sick - im trying to do my own thing too",
+    ],
+)
+def test_soundcloud_chatter_is_not_a_track(text: str) -> None:
+    result = parse_community(
+        None, [sc("ID?", at=60, id="q", author="raver"), sc(text, at=60, id="c", created=1)]
+    )
+    assert result.hints == []
+
+
+def test_titled_tracks_with_common_words_are_kept() -> None:
+    [hint] = parse_community(None, [sc("Disclosure - You & Me", at=60, id="c")]).hints
+    assert (hint.artist, hint.title) == ("Disclosure", "You & Me")
+
+
+def test_soundcloud_artist_comments_are_recognised_by_id() -> None:
+    result = parse_community(
+        None,
+        [
+            sc("ID?", at=300, id="q", author="raver", created=1),
+            sc(
+                "ID - ID (forthcoming on my label)",
+                at=300,
+                id="r",
+                author="dj",
+                author_id="77",
+                created=2,
+            ),
+            sc("Toman - Bounce", at=900, id="c", author="dj", author_id="77"),
+        ],
+        uploader_id="77",
+    )
+    reply, mention = result.hints
+    assert (reply.kind, reply.origin, reply.is_id, reply.unreleased) == (
+        HintKind.REPLY,
+        "respuesta del artista",
+        True,
+        True,
+    )
+    assert mention.origin == "comentario del artista"
+
+
+def test_soundcloud_long_comments_are_not_read_as_answers() -> None:
+    text = "what a night\nthe crowd\nwas crazy\nToman - Bounce at the end"
+    assert parse_community(None, [sc(text, at=60, id="c")]).hints == []
+
+
+def test_youtube_comments_without_a_waveform_point_are_unchanged() -> None:
+    # Sin hora escrita ni punto en la onda, un «Artista - Título» suelto no se puede colocar.
+    assert parse_community(None, [comment("Toman - Bounce")]).hints == []

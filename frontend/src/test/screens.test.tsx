@@ -104,6 +104,58 @@ describe('Home', () => {
     await waitFor(() => expect(screen.getByText(/de 6\s+vistos/)).toHaveTextContent('0 de 6'))
   })
 
+  it('offers the set player when the analysis is done', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: /Usa tu propio archivo/ }))
+    await waitFor(
+      () => expect(screen.getByText('Listo', { selector: 'span' })).toBeInTheDocument(),
+      { timeout: 3000 },
+    )
+    // El reproductor es una sección desplegable antes del tracklist, plegada al principio.
+    const deck = await screen.findByRole('region', { name: 'Escuchar el set' })
+    const toggle = within(deck).getByRole('button', { name: /Abrir el reproductor/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+    expect(within(deck).getByRole('button', { name: /Plegar/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    // En la demo los archivos propios no suenan: se explica por qué, sin controles a medias.
+    expect(
+      await within(deck).findByText(/los archivos propios no se pueden reproducir/),
+    ).toBeInTheDocument()
+    expect(within(deck).getByText('No disponible')).toBeInTheDocument()
+    expect(within(deck).queryByRole('button', { name: 'Escuchar el set' })).toBeNull()
+    // Sin reproductor, la hora de cada track no pretende hacer sonar nada.
+    expect(screen.queryByRole('button', { name: /Escuchar el set desde/ })).toBeNull()
+  })
+
+  it('asks in its own dialog before deleting a set', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: /Usa tu propio archivo/ }))
+    await waitFor(
+      () => expect(screen.getByText('Listo', { selector: 'span' })).toBeInTheDocument(),
+      { timeout: 3000 },
+    )
+    const remove = vi.spyOn(mock, 'delete_job')
+    // Cancelar no borra nada.
+    await user.click(screen.getByRole('button', { name: 'Borrar' }))
+    let dialog = screen.getByRole('dialog', { name: '¿Borrar este set?' })
+    expect(within(dialog).getByText(/tu archivo original no se toca/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(remove).not.toHaveBeenCalled()
+    // Confirmar borra y vuelve al historial.
+    await user.click(screen.getByRole('button', { name: 'Borrar' }))
+    dialog = screen.getByRole('dialog', { name: '¿Borrar este set?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Borrar el set' }))
+    expect(remove).toHaveBeenCalledOnce()
+    expect(await screen.findByText(/Aún no has analizado ningún set/)).toBeInTheDocument()
+  })
+
   it('does not show the community tab for uploaded files', async () => {
     const user = userEvent.setup()
     render(<App />)

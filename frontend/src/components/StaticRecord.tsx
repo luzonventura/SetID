@@ -94,7 +94,13 @@ export function StaticRecord({
               strokeWidth={26}
               strokeLinecap="round"
             />
-            <circle cx={128} cy={128} r={23} fill="#0a0a0b" />
+            <path
+              d="M 101 117 V 139 M 128 99 V 157 M 155 111 V 145"
+              fill="none"
+              stroke="#0a0a0b"
+              strokeWidth={20}
+              strokeLinecap="round"
+            />
           </g>
         </>
       )}

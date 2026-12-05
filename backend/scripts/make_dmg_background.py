@@ -1,4 +1,4 @@
-"""Dibuja el fondo de la ventana del .dmg: «arrastra SetID a Aplicaciones».
+"""Dibuja el fondo de la ventana del .dmg: «arrastra Wave a Aplicaciones».
 
 Necesita Pillow, que no es dependencia del proyecto (solo hace falta al construir el .dmg):
 
@@ -22,7 +22,7 @@ WIDTH, HEIGHT = 660, 400
 S = 2  # se dibuja a 2× y se reduce para la versión 1×
 ICON_SIZE = 128
 TEXT_SIZE = 13
-APP_POS = (170, 196)  # centro del icono de SetID.app
+APP_POS = (170, 196)  # centro del icono de Wave.app
 APPS_POS = (490, 196)  # centro del acceso directo a Aplicaciones
 
 # Paleta de la app (frontend/src/index.css) y el azul hielo de la vista 3D.
@@ -35,7 +35,7 @@ ICE = (0x7D, 0xD3, 0xFC)
 # blanco (modo oscuro) y no deja elegir: con un tono medio ambos se leen (contraste ≈ 4,5:1).
 PLATE = (0x4F, 0x7F, 0x99)
 
-TITLE = "Arrastra SetID a Aplicaciones"
+TITLE = "Arrastra Wave a Aplicaciones"
 SUBTITLE = "Luego ábrela desde Aplicaciones o Launchpad."
 HINT = "¿No se abre? Ajustes del Sistema › Privacidad y seguridad › Abrir igualmente"
 
@@ -138,7 +138,7 @@ def render() -> Image.Image:
 
     draw = ImageDraw.Draw(img)
 
-    # Anillos alrededor de SetID, como el logo (un anillo con el punto en el centro).
+    # Anillos alrededor de Wave, como el logo (un anillo con el punto en el centro).
     ax, ay = APP_POS[0] * S, APP_POS[1] * S
     for radius, color in ((96, LINE), (124, (0x1A, 0x1A, 0x1E))):
         r = radius * S

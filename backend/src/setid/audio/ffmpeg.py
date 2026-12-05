@@ -86,7 +86,10 @@ def validate_local_file(path: Path, *, max_bytes: int, max_duration_s: float) ->
 
 
 def normalize(src: Path, dst: Path, *, timeout: float) -> Path:
-    """Convierte a WAV PCM mono, 44,1 kHz y 16 bits."""
+    """Convierte a PCM sin cabecera: mono, 44,1 kHz y 16 bits (little endian).
+
+    Sin cabecera porque un WAV no puede pasar de 4 GB y un set de 15 h ocupa ~4,8 GB.
+    """
     args = [
         proc.bundled_program("ffmpeg"),
         "-nostdin",
@@ -99,8 +102,13 @@ def normalize(src: Path, dst: Path, *, timeout: float) -> Path:
         "-ac", str(CHANNELS),
         "-ar", str(SAMPLE_RATE),
         "-c:a", "pcm_s16le",
-        "-f", "wav",
+        "-f", "s16le",
         ffmpeg_input(dst),
     ]  # fmt: skip
     proc.run(args, timeout=timeout, program="ffmpeg")
     return dst
+
+
+def pcm_input_args() -> list[str]:
+    """Opciones para que ffmpeg lea el audio que deja :func:`normalize` (va antes de ``-i``)."""
+    return ["-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS)]

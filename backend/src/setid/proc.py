@@ -103,14 +103,14 @@ YT_DLP_FLAG = "--yt-dlp"
 
 
 def cli_executable_name() -> str:
-    return "setid-cli.exe" if sys.platform == "win32" else "setid-cli"
+    return "wave-cli.exe" if sys.platform == "win32" else "wave-cli"
 
 
 def yt_dlp_command() -> list[str]:
     """yt-dlp se ejecuta desde el propio entorno, con la versión fijada en uv.lock.
 
-    En el ejecutable empaquetado no hay ``python -m``: lo ejecuta ``setid-cli``, que va
-    junto al ejecutable de la app (en el Mac, ambos en ``SetID.app/Contents/MacOS``) y
+    En el ejecutable empaquetado no hay ``python -m``: lo ejecuta ``wave-cli``, que va
+    junto al ejecutable de la app (en el Mac, ambos en ``Wave.app/Contents/MacOS``) y
     lleva yt-dlp dentro.
     """
     if getattr(sys, "frozen", False):
@@ -122,7 +122,7 @@ def bundled_program(name: str) -> str:
     """Ruta de un programa externo (ffmpeg, ffprobe).
 
     Primero el que va dentro del ejecutable empaquetado (carpeta ``bin`` junto a los
-    módulos; en el Mac, ``SetID.app/Contents/Frameworks/bin``). Si no lo hay, el del PATH.
+    módulos; en el Mac, ``Wave.app/Contents/Frameworks/bin``). Si no lo hay, el del PATH.
     En el Mac las apps abiertas desde el Finder no heredan el PATH de la terminal, así que
     también se mira donde instala Homebrew.
     """

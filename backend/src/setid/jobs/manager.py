@@ -26,6 +26,7 @@ from sqlalchemy import Engine
 from setid import proc
 from setid.artwork import ArtworkCache, ArtworkFinder, cache_key
 from setid.audio.ffmpeg import InvalidAudioError
+from setid.audio.waveform import Waveform, compute_waveform
 from setid.community import Hint, parse_community
 from setid.config import Settings
 from setid.db.budget import DailyBudget
@@ -48,7 +49,7 @@ from setid.settings_store import SettingsStore
 from setid.sources import ytdlp
 from setid.sources.url import CanonicalSource, InvalidUrlError, RedirectResolver, parse_source_url
 from setid.sources.ytdlp import SourceRejected
-from setid.workdir import purge_stale
+from setid.workdir import job_workdir, purge_stale
 
 log = logging.getLogger(__name__)
 
@@ -121,6 +122,10 @@ class JobManager:
         self._artwork_wake: asyncio.Event | None = None
         self._artwork_busy = False
         self.artwork_idle = threading.Event()
+        # Formas de onda de sets antiguos que se están dibujando.
+        self._waveforms: dict[int, asyncio.Task[None]] = {}
+        self._waveform_lock: asyncio.Lock | None = None
+        self._waveform_cancel = threading.Event()
         self.artwork_idle.set()
 
     # --- Ciclo de vida -------------------------------------------------------------------
@@ -143,6 +148,7 @@ class JobManager:
             return
         # Los trabajos en cola siguen «queued» en la base y se retoman al volver a arrancar.
         self._stopping = True
+        self._waveform_cancel.set()  # mata la descarga o el ffmpeg de una forma de onda
         running = self._running
         if running is not None:
             self._cancel_running(running)
@@ -158,12 +164,15 @@ class JobManager:
         self._queue = asyncio.Queue()
         self._settings_changed = asyncio.Event()
         self._artwork_wake = asyncio.Event()
+        self._waveform_lock = asyncio.Lock()
         artwork = asyncio.create_task(self._artwork_worker())
         self._ready.set()
         try:
             await self._job_loop()
         finally:
             artwork.cancel()
+            for task in list(self._waveforms.values()):
+                task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await artwork
 
@@ -335,6 +344,27 @@ class JobManager:
         self._emit({"type": "seen", "track_key": key, "seen": seen})
         return key
 
+    def waveform(self, job_id: int) -> tuple[Waveform | None, bool]:
+        """(forma de onda, si se está dibujando ahora)."""
+        if self.repo.get(job_id) is None:
+            raise JobError("El trabajo no existe.")
+        return self.repo.waveform(job_id), job_id in self._waveforms
+
+    def build_waveform(self, job_id: int) -> None:
+        """Dibuja la forma de onda de un set analizado antes de que existiera.
+
+        Para los enlaces descarga el audio un momento (como al analizar, sin gastar
+        consultas) y lo borra; para los archivos propios lo lee del disco.
+        """
+        job = self.repo.get(job_id)
+        if job is None:
+            raise JobError("El trabajo no existe.")
+        if job.status is not JobStatus.DONE:
+            raise JobError("La forma de onda se dibuja cuando el set está analizado.")
+        if self._loop is None:
+            raise JobError("El gestor de trabajos no está iniciado.")
+        self._loop.call_soon_threadsafe(self._start_waveform, job_id)
+
     def notify_settings_changed(self) -> None:
         """Despierta a un trabajo que espera presupuesto, por si se ha ampliado."""
         if self._loop is not None and self._settings_changed is not None:
@@ -406,7 +436,7 @@ class JobManager:
             # Los comentarios se leen en paralelo con el análisis: no añaden espera.
             if settings.community_enabled and isinstance(prepared.origin, CanonicalSource):
                 community = asyncio.create_task(
-                    self._fetch_community(job_id, prepared.origin, settings)
+                    self._fetch_community(job_id, prepared.origin, settings, prepared.comment_count)
                 )
             provider = self._provider_factory(settings)
             budget = await self._wait_for_budget(job_id, prepared, settings, provider)
@@ -418,6 +448,8 @@ class JobManager:
                     self._update(job_id, message="Buscando el tracklist en los comentarios")
                 self.repo.replace_hints(job_id, await community)
             self.repo.replace_entries(job_id, result.tracklist)
+            if result.waveform is not None:
+                self.repo.save_waveform(job_id, result.waveform)
             self._live.pop(job_id, None)
             # Antes de «done» para que quien espere el final vea ya la búsqueda pendiente;
             # no empieza hasta que esta corrutina ceda el control.
@@ -459,6 +491,8 @@ class JobManager:
         entries = self.repo.entries(cached.id)
         self.repo.replace_entries(job_id, entries)
         self.repo.replace_hints(job_id, self.repo.hints(cached.id))
+        if (waveform := self.repo.waveform(cached.id)) is not None:
+            self.repo.save_waveform(job_id, waveform)
         self._schedule_artwork(job_id)
         self._finish(
             job_id,
@@ -473,7 +507,11 @@ class JobManager:
         return True
 
     async def _fetch_community(
-        self, job_id: int, source: CanonicalSource, settings: Settings
+        self,
+        job_id: int,
+        source: CanonicalSource,
+        settings: Settings,
+        comment_count: int | None = None,
     ) -> list[Hint]:
         """Descripción y comentarios. Si falla, el trabajo sigue: es información extra."""
         try:
@@ -482,6 +520,7 @@ class JobManager:
                 source,
                 max_comments=settings.community_max_comments,
                 timeout=settings.community_timeout_s,
+                comment_count=comment_count,
             )
         except proc.ProcessCancelled:
             raise
@@ -491,7 +530,7 @@ class JobManager:
                 extra={"job_id": job_id, "error": type(exc).__name__},
             )
             return []
-        return parse_community(data.description, data.comments).all
+        return parse_community(data.description, data.comments, uploader_id=data.uploader_id).all
 
     async def _wait_for_budget(
         self,
@@ -549,6 +588,74 @@ class JobManager:
                     self._emit_tracklist(job_id, progress.tracklist, live=True)
 
         return handle
+
+    # --- Formas de onda de sets antiguos (hilo del worker, tareas aparte) ------------------
+
+    def _start_waveform(self, job_id: int) -> None:
+        if job_id in self._waveforms or self._stopping:
+            return
+        self._emit({"type": "waveform", "job_id": job_id, "status": "building"})
+        task = asyncio.create_task(self._build_waveform(job_id))
+        self._waveforms[job_id] = task
+        task.add_done_callback(lambda _t: self._waveforms.pop(job_id, None))
+
+    async def _build_waveform(self, job_id: int) -> None:
+        assert self._waveform_lock is not None  # noqa: S101
+        # De una en una: cada una descarga un set entero.
+        async with self._waveform_lock:
+            token = proc.cancel_event.set(self._waveform_cancel)
+            try:
+                job = self.repo.get(job_id)
+                if job is None:
+                    return
+                settings = self._store.load()
+                waveform = await asyncio.to_thread(self._waveform_for, job, settings)
+                if self.repo.get(job_id) is None:  # borrado mientras tanto
+                    return
+                self.repo.save_waveform(job_id, waveform)
+                self._emit({"type": "waveform", "job_id": job_id, "status": "ready"})
+            except asyncio.CancelledError:
+                raise
+            except (*_USER_ERRORS, JobError) as exc:
+                self._emit(
+                    {"type": "waveform", "job_id": job_id, "status": "error", "error": str(exc)}
+                )
+            except Exception:
+                log.exception("error dibujando la forma de onda", extra={"job_id": job_id})
+                self._emit(
+                    {
+                        "type": "waveform",
+                        "job_id": job_id,
+                        "status": "error",
+                        "error": "No se ha podido dibujar la forma de onda.",
+                    }
+                )
+            finally:
+                proc.cancel_event.reset(token)
+
+    @staticmethod
+    def _waveform_for(job: Job, settings: Settings) -> Waveform:
+        """Calcula la forma de onda en un directorio temporal que se borra siempre."""
+        with job_workdir(settings.temp_root) as workdir:
+            if job.source_type is SourceType.UPLOAD:
+                audio = Path(job.source)
+                if not audio.is_file():
+                    raise JobError("El archivo ya no está donde estaba cuando se analizó.")
+            else:
+                source = parse_source_url(job.source)
+                if not isinstance(source, CanonicalSource):
+                    raise JobError("No se conoce el enlace de este set.")
+                audio = ytdlp.download_audio(
+                    source,
+                    workdir,
+                    max_bytes=settings.max_file_bytes,
+                    timeout=settings.timeout_for(settings.download_timeout_s, job.duration_s),
+                )
+            return compute_waveform(
+                audio,
+                workdir,
+                timeout=settings.timeout_for(settings.ffmpeg_timeout_s, job.duration_s),
+            )
 
     # --- Carátulas y preescuchas (hilo del worker, tarea aparte) ----------------------------
 

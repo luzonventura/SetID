@@ -1,4 +1,4 @@
-# CI de SetID: calidad y tests del backend y del frontend, y build del ejecutable.
+# CI de Wave: calidad y tests del backend y del frontend, y build del ejecutable.
 # El backend corre en Windows porque es la plataforma de destino (rutas, CREATE_NO_WINDOW,
 # Administrador de credenciales) y algunos tests usan rutas de Windows.
 
@@ -106,12 +106,12 @@ jobs:
         run: uv sync --locked --all-extras
 
       # Compila la interfaz (npm ci + build) y luego los ejecutables. Sin --shortcuts.
-      - name: Construir SetID
+      - name: Construir Wave
         run: uv run python scripts/build_app.py
 
       - uses: actions/upload-artifact@v7
         with:
-          name: SetID-windows
-          path: backend/dist/SetID
+          name: Wave-windows
+          path: backend/dist/Wave
           if-no-files-found: error
           retention-days: 14

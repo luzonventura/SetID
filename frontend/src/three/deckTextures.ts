@@ -31,7 +31,7 @@ function speckle(
 const SLAB = '700 {size}px Rockwell, "Roboto Slab", Georgia, serif'
 
 /** Alfombrilla de fieltro con la marca impresa dos veces, la segunda en espejo. */
-export function slipmatTexture(size = 2048, brand = 'SetID'): THREE.CanvasTexture {
+export function slipmatTexture(size = 2048, brand = 'Wave'): THREE.CanvasTexture {
   const [el, ctx] = canvas(size)
   speckle(ctx, size, size, [30, 31, 34], 26, Math.round(size * size * 0.18))
   const c = size / 2
@@ -233,7 +233,7 @@ export function deckPrintTexture(m: DeckMarks): THREE.CanvasTexture {
   // Inscripción de la marca.
   ctx.textAlign = 'left'
   ctx.font = SLAB.replace('{size}', String(Math.round(0.13 * scale)))
-  ctx.fillText('SetID', px(m.logo.x), pz(m.logo.z))
+  ctx.fillText('Wave', px(m.logo.x), pz(m.logo.z))
   ctx.font = `500 ${Math.round(0.048 * scale)}px "Archivo Variable", Arial, sans-serif`
   ctx.fillText(
     `DIRECT DRIVE TRACK IDENTIFICATION SYSTEM   ${m.model}`,

@@ -6,7 +6,14 @@ import { Cover } from '../components/Cover'
 import { RecordStage } from '../components/RecordStage'
 import { StaticRecord } from '../components/StaticRecord'
 import { Notice, Spinner, StatusPill } from '../components/ui'
-import { catalogNumber, fileName, formatDuration, formatRelative, sourceLabel } from '../lib/format'
+import {
+  CATALOG_PREFIX,
+  catalogNumber,
+  fileName,
+  formatDuration,
+  formatRelative,
+  sourceLabel,
+} from '../lib/format'
 import { href, navigate } from '../lib/router'
 import { useJobs } from '../state/context'
 import { grooveBands } from '../three/model'
@@ -174,7 +181,7 @@ function Sleeve({
               <span className="hatch flex size-full flex-col justify-between p-4">
                 <span className="label">{sourceLabel(job.source_type)}</span>
                 <span className="display text-[clamp(2.5rem,5vw,4.5rem)] text-chalk/25">
-                  {catalogNumber(job.id).replace('SID-', '')}
+                  {catalogNumber(job.id).replace(CATALOG_PREFIX, '')}
                 </span>
               </span>
             )}
@@ -290,8 +297,8 @@ export function Home() {
             </span>
           </h1>
           <p className="mt-7 max-w-md animate-rise text-[1.05rem] leading-relaxed text-fog [animation-delay:220ms]">
-            Pega un set y SetID lo escucha de principio a fin. Te devuelve cada track con su marca
-            de tiempo, su sello, su carátula y dónde encontrarlo.
+            Pega un set y Wave lo escucha de principio a fin. Te devuelve cada track con su marca de
+            tiempo, su sello, su carátula y dónde encontrarlo.
           </p>
           <div className="mt-10 animate-rise [animation-delay:300ms]">
             <CommandBar onCue={setCueing} />
@@ -304,7 +311,7 @@ export function Home() {
             duration={deck?.duration_s ?? null}
             entries={deckEntries}
             scannedS={null}
-            catalog={deck ? catalogNumber(deck.id) : 'SID-000'}
+            catalog={deck ? catalogNumber(deck.id) : catalogNumber(0)}
             className="aspect-[4/3] w-full lg:aspect-[1.12]"
             onSelect={() => deck && navigate({ name: 'job', id: deck.id })}
           />

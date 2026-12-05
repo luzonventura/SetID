@@ -49,7 +49,7 @@ function smoothNoise(random: () => number, length: number, step: number): (x: nu
  * zona de entrada y la de salida son lisas (brillan como espejo) y en la de salida va grabada
  * la matriz, como en los discos de verdad.
  */
-export function vinylRoughnessTexture(size = 2048, matrix = 'SID-001'): THREE.CanvasTexture {
+export function vinylRoughnessTexture(size = 2048, matrix = 'WAV-001'): THREE.CanvasTexture {
   const [el, ctx] = canvas(size)
   const c = size / 2
   const scale = c / RECORD_R
@@ -77,7 +77,7 @@ export function vinylRoughnessTexture(size = 2048, matrix = 'SID-001'): THREE.Ca
   ctx.textBaseline = 'middle'
   ctx.font = `500 ${size * 0.0105}px "Geist Mono Variable", ui-monospace, monospace`
   const runout = ((LABEL_R + GROOVE_INNER) / 2) * scale
-  curvedText(ctx, `${matrix}-A1  ·  SETID`, c, c, runout, Math.PI * 0.62)
+  curvedText(ctx, `${matrix}-A1  ·  WAVE`, c, c, runout, Math.PI * 0.62)
   ctx.font = `italic 400 ${size * 0.009}px "Geist Mono Variable", ui-monospace, monospace`
   curvedText(ctx, 'ice ⁂', c, c, runout, -Math.PI * 0.3)
 
@@ -198,7 +198,8 @@ function vinylAnisotropyTexture(size = 1024): THREE.CanvasTexture {
 }
 
 function drawMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number): void {
-  // Mismo trazo que el logo (backend/scripts/make_icon.py): anillo con hueco y punto.
+  // Mismo trazo que el logo (backend/scripts/make_icon.py): anillo con hueco y tres barras de
+  // ecualizador.
   const k = size / 256
   ctx.save()
   ctx.translate(cx - 128 * k, cy - 128 * k)
@@ -209,10 +210,17 @@ function drawMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: n
   ctx.beginPath()
   ctx.arc(128, 128, 72, (-10 * Math.PI) / 180, (280 * Math.PI) / 180)
   ctx.stroke()
-  ctx.fillStyle = INK
+  ctx.lineWidth = 20
   ctx.beginPath()
-  ctx.arc(128, 128, 23, 0, Math.PI * 2)
-  ctx.fill()
+  for (const [x, top, bottom] of [
+    [101, 117, 139],
+    [128, 99, 157],
+    [155, 111, 145],
+  ]) {
+    ctx.moveTo(x, top)
+    ctx.lineTo(x, bottom)
+  }
+  ctx.stroke()
   ctx.restore()
 }
 
@@ -241,7 +249,7 @@ function curvedText(
 }
 
 /** Etiqueta del disco (azul hielo): logo, nombre, cara y velocidad, como un white label de sello. */
-export function labelTexture(size = 1024, catalog = 'SID-001'): THREE.CanvasTexture {
+export function labelTexture(size = 1024, catalog = 'WAV-001'): THREE.CanvasTexture {
   const [el, ctx] = canvas(size)
   const c = size / 2
   ctx.fillStyle = SIGNAL
@@ -260,7 +268,7 @@ export function labelTexture(size = 1024, catalog = 'SID-001'): THREE.CanvasText
 
   ctx.font = `800 ${size * 0.13}px "Archivo Variable", "Arial Narrow", sans-serif`
   ctx.fontStretch = 'expanded'
-  ctx.fillText('SETID', c, c * 0.52)
+  ctx.fillText('WAVE', c, c * 0.52)
 
   drawMark(ctx, c, c * 1.0, size * 0.22)
 

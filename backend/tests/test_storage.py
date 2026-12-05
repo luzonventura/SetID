@@ -82,6 +82,15 @@ def test_settings_store_roundtrip_and_env_priority(
     assert store.load().step_s == 30
 
 
+def test_keys_saved_by_setid_move_to_wave(tmp_path: Path) -> None:
+    secrets = MemorySecrets()
+    secrets.set_password("SetID", "audd_api_token", "tok-viejo")
+    key = SettingsStore(tmp_path, secrets).load().audd_api_token
+    assert key is not None and key.get_secret_value() == "tok-viejo"
+    assert secrets.get_password("Wave", "audd_api_token") == "tok-viejo"
+    assert secrets.get_password("SetID", "audd_api_token") is None
+
+
 def test_secrets_never_written_to_settings_file(tmp_path: Path) -> None:
     store = SettingsStore(tmp_path, MemorySecrets())
     store.set_secret("audd_api_token", "tok-secreto")
@@ -224,3 +233,23 @@ def test_artwork_queue_serves_the_latest_request_first() -> None:
     queue.requeue(3)  # el 3 se interrumpe y sigue después
     assert [queue.pop(), queue.pop(), queue.pop(), queue.pop()] == [1, 3, 2, None]
     assert not queue.push(2)  # cada set una vez por sesión
+
+
+def test_waveform_reduces_three_bands_to_columns() -> None:
+    from array import array
+
+    from setid.audio.waveform import reduce_envelope
+
+    # 100 tramos: graves fuertes al principio, agudos al final, medios constantes.
+    samples = array("h")
+    for i in range(1000):
+        low = 1000 if i < 500 else 10
+        high = 10 if i < 500 else 1000
+        samples.extend((low, 500, high))
+    wave = reduce_envelope(samples, buckets=10)
+    low, mid, high = wave.bands[:10], wave.bands[10:20], wave.bands[20:]
+    assert len(wave.bands) == 30
+    assert low[0] > 200 and low[9] < 40
+    assert high[0] < 40 and high[9] > 180
+    assert len(set(mid)) == 1  # constante
+    assert reduce_envelope(array("h"), buckets=4).bands == bytes(12)

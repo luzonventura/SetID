@@ -10,8 +10,18 @@ from sqlalchemy import Engine
 from sqlmodel import Session, col, delete, select
 
 from setid.artwork import TrackMedia
+from setid.audio.waveform import Waveform
 from setid.community import Hint
-from setid.db.tables import Artwork, CommunityHint, Job, JobStatus, SeenTrack, TrackEntry, utcnow
+from setid.db.tables import (
+    Artwork,
+    CommunityHint,
+    Job,
+    JobStatus,
+    SeenTrack,
+    TrackEntry,
+    WaveformRow,
+    utcnow,
+)
 from setid.jobs.views import entry_from_row, hint_from_row, row_from_entry, row_from_hint
 from setid.models import TracklistEntry
 
@@ -122,6 +132,20 @@ class JobRepository:
                     changed += 1
             session.commit()
         return changed
+
+    def waveform(self, job_id: int) -> Waveform | None:
+        with Session(self.engine) as session:
+            row = session.get(WaveformRow, job_id)
+            return Waveform(row.buckets, row.bands) if row else None
+
+    def save_waveform(self, job_id: int, waveform: Waveform) -> None:
+        with Session(self.engine) as session:
+            row = session.get(WaveformRow, job_id) or WaveformRow(
+                job_id=job_id, buckets=waveform.buckets, bands=waveform.bands
+            )
+            row.buckets, row.bands = waveform.buckets, waveform.bands
+            session.add(row)
+            session.commit()
 
     def seen_keys(self) -> frozenset[str]:
         with Session(self.engine) as session:

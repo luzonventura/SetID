@@ -162,9 +162,9 @@ def test_yt_dlp_runs_from_the_cli_exe_when_frozen(monkeypatch: pytest.MonkeyPatc
 
     assert proc.yt_dlp_command()[1:] == ["-m", "yt_dlp"]
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", r"C:\Apps\SetID\SetID.exe")
+    monkeypatch.setattr(sys, "executable", r"C:\Apps\Wave\Wave.exe")
     command = proc.yt_dlp_command()
-    assert Path(command[0]) == Path(r"C:\Apps\SetID\setid-cli.exe")
+    assert Path(command[0]) == Path(r"C:\Apps\Wave\wave-cli.exe")
     assert command[1:] == ["--yt-dlp"]
 
 
@@ -173,9 +173,9 @@ def test_yt_dlp_runs_from_the_cli_inside_the_mac_app(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(sys, "executable", "/Applications/SetID.app/Contents/MacOS/SetID")
+    monkeypatch.setattr(sys, "executable", "/Applications/Wave.app/Contents/MacOS/Wave")
     command = proc.yt_dlp_command()
-    assert Path(command[0]) == Path("/Applications/SetID.app/Contents/MacOS/setid-cli")
+    assert Path(command[0]) == Path("/Applications/Wave.app/Contents/MacOS/wave-cli")
 
 
 def test_mac_icon_is_a_valid_icns() -> None:
@@ -200,8 +200,53 @@ def test_mac_data_dir_is_application_support(monkeypatch: pytest.MonkeyPatch) ->
     from setid import config
 
     monkeypatch.setattr(sys, "platform", "darwin")
-    expected = Path.home() / "Library" / "Application Support" / "SetID"
+    expected = Path.home() / "Library" / "Application Support" / "Wave"
     assert config._default_data_dir() == expected
+
+
+def test_data_from_setid_moves_to_wave(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from setid import config
+
+    monkeypatch.setattr(config, "_app_support_root", lambda: tmp_path)
+    legacy = tmp_path / "SetID"
+    (legacy / "logs").mkdir(parents=True)
+    (legacy / "setid.db").write_bytes(b"historial")
+    wave = config._default_data_dir()
+
+    assert config.adopt_legacy_data_dir(wave) == wave
+    assert (wave / "setid.db").read_bytes() == b"historial"
+    assert not legacy.exists()
+    # Una vez movida no se vuelve a tocar, y una carpeta elegida a mano tampoco.
+    assert config.adopt_legacy_data_dir(wave) == wave
+    custom = tmp_path / "otra"
+    assert config.adopt_legacy_data_dir(custom) == custom
+
+
+def test_data_stays_in_setid_if_it_cannot_be_moved(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from setid import config
+
+    monkeypatch.setattr(config, "_app_support_root", lambda: tmp_path)
+    (tmp_path / "SetID").mkdir()
+
+    def locked(self: Path, target: Path) -> Path:
+        raise PermissionError("en uso")
+
+    monkeypatch.setattr(Path, "rename", locked)
+    assert config.adopt_legacy_data_dir(config._default_data_dir()) == tmp_path / "SetID"
+
+
+def test_existing_wave_data_is_never_overwritten(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from setid import config
+
+    monkeypatch.setattr(config, "_app_support_root", lambda: tmp_path)
+    (tmp_path / "SetID").mkdir()
+    (tmp_path / "Wave").mkdir()
+    assert config.adopt_legacy_data_dir(config._default_data_dir()) == tmp_path / "Wave"
+    assert (tmp_path / "SetID").exists()
 
 
 def test_bundled_ffmpeg_wins_over_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

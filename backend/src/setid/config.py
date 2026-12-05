@@ -19,11 +19,40 @@ class ProviderName(StrEnum):
     SHAZAM = "shazam"
 
 
-def _default_data_dir() -> Path:
+# Duración de set para la que bastan los tiempos máximos de base (descarga, ffmpeg).
+_TIMEOUT_BASE_DURATION_S = 2 * 3600
+
+
+APP_NAME = "Wave"
+# La app se llamaba SetID: sus datos se recogen la primera vez (ver adopt_legacy_data_dir).
+LEGACY_APP_NAME = "SetID"
+
+
+def _app_support_root() -> Path:
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "SetID"
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
-    return Path(base) / "SetID"
+        return Path.home() / "Library" / "Application Support"
+    return Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share"))
+
+
+def _default_data_dir() -> Path:
+    return _app_support_root() / APP_NAME
+
+
+def adopt_legacy_data_dir(data_dir: Path) -> Path:
+    """Si es la carpeta de datos por defecto y aún no existe pero sí la de SetID, la renombra.
+
+    Así el historial, los ajustes y la caché pasan a Wave sin perder nada. Si no se puede
+    mover (p. ej. SetID sigue abierto), se sigue usando la carpeta vieja tal cual. Devuelve
+    la carpeta que hay que usar.
+    """
+    legacy = _app_support_root() / LEGACY_APP_NAME
+    if data_dir != _default_data_dir() or data_dir.exists() or not legacy.is_dir():
+        return data_dir
+    try:
+        legacy.rename(data_dir)
+    except OSError:
+        return legacy
+    return data_dir
 
 
 class Settings(BaseSettings):
@@ -59,10 +88,13 @@ class Settings(BaseSettings):
     # Carátulas que faltan: búsqueda pública de iTunes (sin clave, solo artista y título)
     artwork_lookup: bool = True
 
-    # Límites de entrada
-    max_duration_s: int = Field(default=4 * 3600, gt=0)
+    # Límites de entrada. El audio de trabajo de un set de 15 h ocupa unos 4,8 GB en disco
+    # mientras se analiza (PCM mono a 44,1 kHz; se borra al terminar).
+    max_duration_s: int = Field(default=15 * 3600, gt=0)
     max_file_bytes: int = Field(default=2 * 1024**3, gt=0)
     metadata_timeout_s: float = Field(default=60.0, gt=0)
+    # Tiempos para un set de hasta 2 h; con sets más largos crecen en proporción
+    # (ver ``timeout_for``): un set de 12 h tiene 6 veces más margen.
     download_timeout_s: float = Field(default=20 * 60.0, gt=0)
     ffmpeg_timeout_s: float = Field(default=20 * 60.0, gt=0)
 
@@ -82,6 +114,13 @@ class Settings(BaseSettings):
     # Coste estimado por consulta en USD; ajústalo a tu plan
     cost_per_query_acrcloud: float = Field(default=0.0, ge=0)
     cost_per_query_audd: float = Field(default=0.0, ge=0)
+
+    def timeout_for(self, base_s: float, duration_s: float | None) -> float:
+        """Tiempo máximo de un paso (descarga, ffmpeg) para un set de ``duration_s``.
+
+        ``base_s`` vale para sets de hasta 2 h; a partir de ahí crece con la duración.
+        """
+        return base_s * max(1.0, (duration_s or 0) / _TIMEOUT_BASE_DURATION_S)
 
     @property
     def temp_root(self) -> Path:

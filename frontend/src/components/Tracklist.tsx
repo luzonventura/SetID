@@ -33,9 +33,38 @@ function ConfidenceMeter({ value, detections }: { value: number | null; detectio
   )
 }
 
-function Timestamp({ entry, withHours }: { entry: Entry; withHours: boolean }) {
+function Timestamp({
+  entry,
+  withHours,
+  onListen,
+}: {
+  entry: Entry
+  withHours: boolean
+  onListen?: (entry: Entry) => void
+}) {
   const text = formatTime(entry.start_s, withHours)
   const base = 'timecode text-sm'
+  // Con el reproductor del set, la hora hace sonar el set desde ahí (dentro de la app).
+  if (onListen) {
+    return (
+      <button
+        type="button"
+        onClick={() => onListen(entry)}
+        aria-label={`Escuchar el set desde ${text}`}
+        title="Escuchar desde aquí"
+        className={`${base} group/ts flex w-fit items-center gap-1.5 text-chalk transition-colors hover:text-signal`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden
+          className="-ml-4 size-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-60 group-hover/ts:!opacity-100"
+        >
+          <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
+        </svg>
+        <span className="link">{text}</span>
+      </button>
+    )
+  }
   if (!entry.timestamp_url) return <span className={`${base} text-fog`}>{text}</span>
   return (
     <ExternalLink
@@ -83,7 +112,7 @@ function SeenToggle({ entry }: { entry: Entry }) {
     try {
       await api.setSeen(entry.artist, entry.title, !seen)
     } catch (err) {
-      console.error('SetID: no se pudo marcar el track', err)
+      console.error('Wave: no se pudo marcar el track', err)
     } finally {
       setBusy(false)
     }
@@ -115,14 +144,37 @@ function SeenToggle({ entry }: { entry: Entry }) {
   )
 }
 
+/** Marca del track que suena en el reproductor del set. */
+function NowBars({ moving }: { moving: boolean }) {
+  return (
+    <span aria-hidden className="flex h-[18px] items-end gap-[3px] text-signal">
+      {[0, 260, 130, 390].map((delay) => (
+        <span
+          key={delay}
+          className={`h-full w-[3px] origin-bottom bg-current ${moving ? 'animate-eq' : 'scale-y-50'}`}
+          style={{ animationDelay: `-${delay}ms` }}
+        />
+      ))}
+    </span>
+  )
+}
+
 export function Tracklist({
   entries,
   live,
   highlight,
+  onListen,
+  nowPlaying = null,
+  sounding = false,
 }: {
   entries: Entry[]
   live: boolean
   highlight: number | null
+  /** Si se pasa, la hora de cada track lo hace sonar en el reproductor del set. */
+  onListen?: (entry: Entry) => void
+  /** Track que suena en el reproductor del set (posición) y si suena o está en pausa. */
+  nowPlaying?: number | null
+  sounding?: boolean
 }) {
   const withHours = entries.some((e) => e.start_s >= 3600)
   const [hideSeen, setHideSeen] = useState(false)
@@ -183,6 +235,7 @@ export function Tracklist({
         {shown.map((e, i) => {
           const unknown = e.source === 'unknown'
           const active = highlight === e.position
+          const playing = nowPlaying === e.position
           return (
             <li
               key={`${e.position}-${e.start_s}`}
@@ -190,23 +243,31 @@ export function Tracklist({
               style={live ? undefined : { animationDelay: `${Math.min(i, 14) * 35}ms` }}
               className={`group relative grid animate-rise scroll-mt-24 grid-cols-[2.75rem_4rem_1fr] items-center gap-x-5 gap-y-2 border-b border-line px-2 py-3.5 transition-colors duration-300 sm:grid-cols-[3.5rem_4.5rem_1fr_auto_auto] ${
                 unknown ? 'hatch' : 'hover:bg-booth'
-              } ${active ? '!bg-signal/[0.08]' : ''}`}
+              } ${active ? '!bg-signal/[0.08]' : playing ? 'bg-signal/[0.04]' : ''}`}
+              aria-current={playing ? 'true' : undefined}
             >
               {/* Filete que se dibuja en el borde al pasar o al seleccionar desde el disco. */}
               <span
                 aria-hidden
                 className={`absolute inset-y-0 left-0 w-0.5 origin-top bg-signal transition-transform duration-500 ease-[var(--ease-out-expo)] ${
-                  active ? 'scale-y-100' : 'scale-y-0 group-hover:scale-y-100'
+                  active || playing ? 'scale-y-100' : 'scale-y-0 group-hover:scale-y-100'
                 }`}
               />
-              <span
-                className={`display text-[1.9rem] transition-colors duration-300 ${
-                  active ? 'text-signal' : 'text-chalk/20 group-hover:text-chalk/60'
-                }`}
-              >
-                {String(e.position).padStart(2, '0')}
-              </span>
-              <Timestamp entry={e} withHours={withHours} />
+              {playing ? (
+                <span className="flex items-center" title={sounding ? 'Sonando' : 'En pausa'}>
+                  <NowBars moving={sounding} />
+                  <span className="sr-only">{sounding ? 'Sonando ahora' : 'En pausa'}</span>
+                </span>
+              ) : (
+                <span
+                  className={`display text-[1.9rem] transition-colors duration-300 ${
+                    active ? 'text-signal' : 'text-chalk/20 group-hover:text-chalk/60'
+                  }`}
+                >
+                  {String(e.position).padStart(2, '0')}
+                </span>
+              )}
+              <Timestamp entry={e} withHours={withHours} onListen={onListen} />
               {unknown ? (
                 <span className="flex min-w-0 items-center gap-4">
                   <span

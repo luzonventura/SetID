@@ -1,4 +1,4 @@
-"""Punto de entrada de setid-cli.exe (consola). También ejecuta yt-dlp para la app."""
+"""Punto de entrada de wave-cli.exe (consola). También ejecuta yt-dlp para la app."""
 
 import sys
 

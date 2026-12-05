@@ -1,7 +1,7 @@
 // El tocadiscos 3D, modelado sobre un plato de tracción directa de club tipo «1200»: chasis
 // negro mate, plato con cuatro filas de puntos estroboscópicos, luz estroboscópica roja,
 // rueda moleteada, START · STOP, 33/45, brazo en S, fader de pitch y patas moleteadas.
-// La marca es SetID (no se reproduce ningún logotipo ajeno).
+// La marca es Wave (no se reproduce ningún logotipo ajeno).
 //
 // El disco representa el set: cada track identificado es una banda de surcos iluminada en su
 // posición (de fuera hacia dentro) y la aguja avanza con el análisis real.
@@ -50,7 +50,7 @@ import {
 import { labelTexture, sharedVinylMaps, vinylRoughnessTexture } from './textures'
 
 const SIGNAL = new THREE.Color('#7dd3fc')
-// Edición SetID: pilotos en azul hielo, a juego con la interfaz.
+// Edición Wave: pilotos en azul hielo, a juego con la interfaz.
 const LED = new THREE.Color('#38bdf8')
 // La luz estroboscópica del plato, roja como en el original.
 const STROBE = new THREE.Color('#ff2a1a')
@@ -163,7 +163,7 @@ function Plinth() {
       reset: RESET_AT,
       knob: KNOB_AT,
       logo: LOGO_AT,
-      model: 'SID-1200',
+      model: 'WAV-1200',
     }),
   )
   const fx = DECK_W / 2 - 0.42
@@ -668,7 +668,8 @@ function SetGrooves({
   TurntableProps,
   'bands' | 'hovered' | 'onHover' | 'onSelect' | 'mode' | 'scannedS' | 'duration'
 >) {
-  const playedInner = mode === 'playing' && duration ? radiusAt(scannedS ?? 0, duration) : null
+  const onRecord = mode === 'playing' || mode === 'paused'
+  const playedInner = onRecord && duration ? radiusAt(scannedS ?? 0, duration) : null
   // Una separación lisa al empezar cada track (salvo el primero, que empieza en el borde).
   const gaps = bands.filter((b) => b.outer < GROOVE_OUTER - 0.02).map((b) => b.outer + 0.0045)
   return (
@@ -741,7 +742,7 @@ function Tonearm({
     if (!yawGroup.current || !liftGroup.current) return
     const yaw = tonearmYaw(needleRadius(mode, scannedS, duration))
     // La aguja solo baja al disco mientras se analiza; si no, el brazo queda levantado.
-    const lift = mode === 'playing' ? 0 : mode === 'cue' ? 0.035 : 0.012
+    const lift = mode === 'playing' || mode === 'paused' ? 0 : mode === 'cue' ? 0.035 : 0.012
     const smooth = reducedMotion ? 0.001 : mode === 'playing' ? 0.6 : 0.4
     easing.damp(yawGroup.current.rotation, 'y', yaw, smooth, dt)
     easing.damp(liftGroup.current.rotation, 'z', lift, 0.3, dt)

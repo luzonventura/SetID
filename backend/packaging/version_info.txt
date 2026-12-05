@@ -13,13 +13,13 @@ VSVersionInfo(
   kids=[
     StringFileInfo([
       StringTable('040A04B0', [
-        StringStruct('CompanyName', 'SetID'),
-        StringStruct('FileDescription', 'SetID'),
+        StringStruct('CompanyName', 'Wave'),
+        StringStruct('FileDescription', 'Wave'),
         StringStruct('FileVersion', '0.1.0'),
-        StringStruct('InternalName', 'SetID'),
+        StringStruct('InternalName', 'Wave'),
         StringStruct('LegalCopyright', 'Uso personal'),
-        StringStruct('OriginalFilename', 'SetID.exe'),
-        StringStruct('ProductName', 'SetID'),
+        StringStruct('OriginalFilename', 'Wave.exe'),
+        StringStruct('ProductName', 'Wave'),
         StringStruct('ProductVersion', '0.1.0'),
       ])
     ]),

@@ -20,9 +20,10 @@ from typing import Any, Protocol
 
 from pydantic import SecretStr
 
-from setid.config import Settings
+from setid.config import APP_NAME, LEGACY_APP_NAME, Settings, adopt_legacy_data_dir
 
-KEYRING_SERVICE = "SetID"
+KEYRING_SERVICE = APP_NAME
+LEGACY_KEYRING_SERVICE = LEGACY_APP_NAME
 
 EDITABLE_FIELDS = frozenset(
     {
@@ -98,7 +99,10 @@ class UnknownSettingError(ValueError):
 
 class SettingsStore:
     def __init__(self, data_dir: Path | None = None, secrets: SecretBackend | None = None) -> None:
-        self._overrides: dict[str, Any] = {"data_dir": data_dir} if data_dir else {}
+        if data_dir is None:
+            # La carpeta de siempre; si aún es la de SetID (el nombre anterior), se adopta.
+            data_dir = adopt_legacy_data_dir(Settings().data_dir)
+        self._overrides: dict[str, Any] = {"data_dir": data_dir}
         self._secrets = secrets or KeyringSecrets()
         self.data_dir = Settings(**self._overrides).data_dir
 
@@ -122,10 +126,20 @@ class SettingsStore:
         values = {}
         for name in SECRET_FIELDS:
             if getattr(base, name) is None:
-                stored = self._secrets.get_password(KEYRING_SERVICE, name)
+                stored = self._secrets.get_password(KEYRING_SERVICE, name) or self._adopt_legacy(
+                    name
+                )
                 if stored:
                     values[name] = SecretStr(stored)
         return values
+
+    def _adopt_legacy(self, name: str) -> str | None:
+        """Una clave guardada cuando la app se llamaba SetID: pasa al nombre nuevo."""
+        stored = self._secrets.get_password(LEGACY_KEYRING_SERVICE, name)
+        if stored:
+            self._secrets.set_password(KEYRING_SERVICE, name, stored)
+            self._secrets.delete_password(LEGACY_KEYRING_SERVICE, name)
+        return stored
 
     def load(self) -> Settings:
         base = Settings(**self._overrides)
@@ -165,6 +179,8 @@ class SettingsStore:
             self._secrets.set_password(KEYRING_SERVICE, name, value.strip())
         else:
             self._secrets.delete_password(KEYRING_SERVICE, name)
+            # Que no vuelva a aparecer la clave vieja al cargar.
+            self._secrets.delete_password(LEGACY_KEYRING_SERVICE, name)
 
     def public_view(self, settings: Settings | None = None) -> dict[str, Any]:
         """Lo que puede ver la interfaz: valores editables y si cada clave está puesta."""

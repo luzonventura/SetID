@@ -124,6 +124,27 @@ export interface SettingsView {
   effective_limits: { concurrency: number; min_interval_s: number }
 }
 
+/** Cómo reproducir un set dentro de la app (lo decide Python). */
+export interface PlayerSource {
+  kind: 'youtube' | 'soundcloud' | 'file' | 'none'
+  video_id?: string | null
+  url?: string | null
+  /** Solo en «none»: por qué no se puede reproducir. */
+  reason?: string | null
+}
+
+/** Forma de onda del set: tres bandas (graves, medios, agudos) de 0-255, en base64. */
+export interface WaveformData {
+  buckets: number
+  bands: string
+}
+
+export interface WaveformInfo {
+  waveform: WaveformData | null
+  /** Se está dibujando ahora (sets analizados antes de que existiera la onda). */
+  building: boolean
+}
+
 export interface Budget {
   provider: string
   used_today: number
@@ -151,6 +172,7 @@ export type BridgeEvent =
   | { type: 'file_dropped'; job: Job }
   | { type: 'error'; error: string }
   | { type: 'seen'; track_key: string; seen: boolean }
+  | { type: 'waveform'; job_id: number; status: 'building' | 'ready' | 'error'; error?: string }
 
 const ACTIVE_STATUSES: readonly JobStatus[] = ['downloading', 'analyzing', 'aggregating']
 const FINAL_STATUSES: readonly JobStatus[] = ['done', 'failed', 'cancelled']

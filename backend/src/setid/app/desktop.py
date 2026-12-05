@@ -27,6 +27,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from setid.app.context import AppContext, create_app
+from setid.config import APP_NAME
 from setid.jobs.manager import JobError, JobManager
 from setid.jobs.views import JobView
 
@@ -48,7 +49,7 @@ class NativeWindow(Protocol):
     def run_js(self, script: str) -> Any: ...
 
 
-APP_USER_MODEL_ID = "SetID.Desktop"
+APP_USER_MODEL_ID = f"{APP_NAME}.Desktop"
 
 
 def icon_path() -> Path | None:
@@ -174,9 +175,11 @@ def run(context: AppContext | None = None) -> None:
 
     set_taskbar_identity()
     ctx = context or create_app()
-    url = dev_url() or str(frontend_entry())
+    # La interfaz se sirve desde http://localhost (servidor propio, ver app/media.py): YouTube
+    # no acepta sus reproductores incrustados en una página servida desde 127.0.0.1.
+    url = dev_url() or ctx.server.serve_frontend(frontend_entry().parent)
     window = webview.create_window(
-        "SetID",
+        APP_NAME,
         url,
         js_api=ctx.api,
         width=1240,

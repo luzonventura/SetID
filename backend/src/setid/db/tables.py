@@ -97,6 +97,16 @@ class Artwork(SQLModel, table=True):
     fetched_at: datetime = Field(default_factory=utcnow, sa_type=sa.DateTime(timezone=True))
 
 
+class WaveformRow(SQLModel, table=True):
+    """Forma de onda del set (unos KB por set). Nunca se guarda el audio."""
+
+    __tablename__ = "waveform"
+
+    job_id: int = Field(foreign_key="job.id", primary_key=True, ondelete="CASCADE")
+    buckets: int
+    bands: bytes = Field(sa_type=sa.LargeBinary)
+
+
 class SeenTrack(SQLModel, table=True):
     """Tracks marcados como vistos. Es por track, no por set: vale en todos los sets."""
 

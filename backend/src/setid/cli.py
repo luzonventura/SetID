@@ -197,7 +197,7 @@ async def _community(source: str, settings: Settings) -> list[Hint]:
     except Exception:  # noqa: BLE001
         logging.getLogger(__name__).info("no se pudieron leer los comentarios")
         return []
-    return parse_community(data.description, data.comments).all
+    return parse_community(data.description, data.comments, uploader_id=data.uploader_id).all
 
 
 async def _identify(
@@ -220,7 +220,7 @@ async def _identify(
 
 
 def run_yt_dlp(argv: list[str]) -> int:
-    """Modo interno del ejecutable: ``setid-cli.exe --yt-dlp <args>`` es yt-dlp tal cual.
+    """Modo interno del ejecutable: ``wave-cli.exe --yt-dlp <args>`` es yt-dlp tal cual.
 
     Lo usa la app empaquetada (ver ``proc.yt_dlp_command``); los argumentos siempre vienen de
     código propio, nunca de un shell.

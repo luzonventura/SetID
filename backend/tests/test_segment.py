@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from setid.audio.segment import iter_segments, segment_starts
-from tests.helpers import counter_wav, write_wav
+from setid.audio.segment import iter_segments, pcm_duration, segment_starts
+from tests.helpers import counter_pcm
 
 
 def test_segment_starts_one_hour() -> None:
@@ -40,7 +40,7 @@ def _samples(wav_data: bytes) -> array[int]:
 
 
 def test_iter_segments_reads_the_right_audio(tmp_path: Path) -> None:
-    path = counter_wav(tmp_path / "counter.wav", seconds=100)
+    path = counter_pcm(tmp_path / "counter.pcm", seconds=100)
     segments = list(iter_segments(path, window_s=12, step_s=30))
     assert [s.start_s for s in segments] == [0, 30, 60, 90]
     for seg in segments:
@@ -51,14 +51,12 @@ def test_iter_segments_reads_the_right_audio(tmp_path: Path) -> None:
 
 
 def test_iter_segments_is_lazy(tmp_path: Path) -> None:
-    path = counter_wav(tmp_path / "counter.wav", seconds=100)
+    path = counter_pcm(tmp_path / "counter.pcm", seconds=100)
     gen = iter_segments(path, window_s=12, step_s=30)
     first = next(gen)
     assert first.index == 0
     gen.close()
 
 
-def test_iter_segments_requires_normalized_wav(tmp_path: Path) -> None:
-    path = write_wav(tmp_path / "x.wav", b"\x00\x00" * 22_050, rate=22_050)
-    with pytest.raises(ValueError, match="normalizado"):
-        list(iter_segments(path, window_s=12, step_s=30))
+def test_pcm_duration(tmp_path: Path) -> None:
+    assert pcm_duration(counter_pcm(tmp_path / "counter.pcm", seconds=7)) == pytest.approx(7)

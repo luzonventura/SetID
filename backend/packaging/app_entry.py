@@ -1,4 +1,4 @@
-"""Punto de entrada de SetID.exe (ventana, sin consola)."""
+"""Punto de entrada de Wave.exe (ventana, sin consola)."""
 
 from setid.app.desktop import main
 

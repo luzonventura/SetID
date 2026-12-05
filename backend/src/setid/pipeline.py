@@ -9,6 +9,7 @@ Está partido en dos pasos para que la app pueda consultar la caché entre media
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 from collections.abc import Callable
 from contextlib import closing
@@ -20,7 +21,8 @@ import httpx
 
 from setid.aggregate import AggregationParams, aggregate
 from setid.audio import ffmpeg
-from setid.audio.segment import iter_segments, segment_starts, wav_duration
+from setid.audio.segment import iter_segments, pcm_duration, segment_starts
+from setid.audio.waveform import Waveform, try_waveform
 from setid.config import Settings
 from setid.models import SegmentResult, SourceType, TracklistEntry
 from setid.providers.base import RecognitionProvider
@@ -66,6 +68,7 @@ class PreparedInput:
     duration_s: float
     origin: CanonicalSource | Path
     description: str | None = field(default=None, repr=False)
+    comment_count: int | None = None
 
 
 @dataclass
@@ -80,6 +83,7 @@ class PipelineResult:
     stats: RecognitionStats
     provider: str
     description: str | None = field(default=None, repr=False)
+    waveform: Waveform | None = field(default=None, repr=False)
 
 
 def looks_like_url(value: str) -> bool:
@@ -169,6 +173,7 @@ async def prepare_input(
             duration_s=meta.duration_s,
             origin=source,
             description=meta.description,
+            comment_count=meta.comment_count,
         )
 
     local = await asyncio.to_thread(Path(value).resolve)
@@ -206,6 +211,10 @@ async def process_input(
     budget = budget or FixedBudget(settings.daily_query_budget)
     params = aggregation_params(settings)
 
+    # Los sets largos tienen más margen para descargarse y convertirse.
+    download_timeout = settings.timeout_for(settings.download_timeout_s, prepared.duration_s)
+    ffmpeg_timeout = settings.timeout_for(settings.ffmpeg_timeout_s, prepared.duration_s)
+
     with job_workdir(settings.temp_root) as workdir:
         # 3. Descarga
         if isinstance(prepared.origin, Path):
@@ -217,7 +226,7 @@ async def process_input(
                 prepared.origin,
                 workdir,
                 max_bytes=settings.max_file_bytes,
-                timeout=settings.download_timeout_s,
+                timeout=download_timeout,
             )
             # El archivo descargado también se valida por contenido.
             await asyncio.to_thread(
@@ -229,10 +238,14 @@ async def process_input(
 
         # 4. Normalización
         report(Phase.DOWNLOADING, 25, "Normalizando el audio")
-        wav = await asyncio.to_thread(
-            ffmpeg.normalize, audio, workdir / "normalized.wav", timeout=settings.ffmpeg_timeout_s
+        pcm = await asyncio.to_thread(
+            ffmpeg.normalize, audio, workdir / "normalized.pcm", timeout=ffmpeg_timeout
         )
-        total = estimate_queries(wav_duration(wav), settings)
+        total = estimate_queries(pcm_duration(pcm), settings)
+        # La forma de onda se calcula a la vez que el reconocimiento, del mismo audio.
+        wave_task = asyncio.ensure_future(
+            asyncio.to_thread(try_waveform, pcm, workdir, timeout=ffmpeg_timeout, pcm=True)
+        )
 
         # 5-6. Segmentación perezosa y reconocimiento
         report(Phase.ANALYZING, 30, f"Analizando {total} segmentos")
@@ -247,25 +260,32 @@ async def process_input(
                 aggregate(partial, params),
             )
 
-        # closing(): si el trabajo aborta, el WAV se cierra ya y se puede borrar (en
+        # closing(): si el trabajo aborta, el audio se cierra ya y se puede borrar (en
         # Windows un archivo abierto no se puede eliminar).
-        with closing(
-            iter_segments(wav, window_s=settings.window_s, step_s=settings.step_s)
-        ) as segments:
-            limits = settings.rate_limits()
-            results, stats = await recognize_segments(
-                segments,
-                provider,
-                concurrency=limits.concurrency,
-                retry=RetryPolicy(
-                    max_attempts=settings.max_attempts,
-                    base_s=limits.backoff_base_s,
-                    max_s=settings.backoff_max_s,
-                ),
-                min_interval_s=limits.min_interval_s,
-                budget=budget,
-                on_result=on_result,
-            )
+        try:
+            with closing(
+                iter_segments(pcm, window_s=settings.window_s, step_s=settings.step_s)
+            ) as segments:
+                limits = settings.rate_limits()
+                results, stats = await recognize_segments(
+                    segments,
+                    provider,
+                    concurrency=limits.concurrency,
+                    retry=RetryPolicy(
+                        max_attempts=settings.max_attempts,
+                        base_s=limits.backoff_base_s,
+                        max_s=settings.backoff_max_s,
+                    ),
+                    min_interval_s=limits.min_interval_s,
+                    budget=budget,
+                    on_result=on_result,
+                )
+        finally:
+            # Antes de borrar el directorio, ffmpeg tiene que haber soltado el WAV (si el
+            # trabajo se cancela, el evento de cancelación también lo mata).
+            waveform = None
+            with contextlib.suppress(Exception):
+                waveform = await wave_task
 
     # 7. Agregación (el audio ya está borrado en este punto)
     report(Phase.AGGREGATING, 96, "Agrupando resultados")
@@ -282,6 +302,7 @@ async def process_input(
         stats=stats,
         provider=provider.name,
         description=prepared.description,
+        waveform=waveform,
     )
 
 

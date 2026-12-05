@@ -22,13 +22,15 @@ const CSP = [
   "font-src 'self'",
   // Carátulas: solo la CDN de Apple (Shazam, Apple Music e iTunes las sirven desde ahí).
   "img-src 'self' data: https://*.mzstatic.com",
-  // Preescuchas: fragmentos de 30 s que sirve Apple.
-  'media-src https://*.itunes.apple.com',
+  // Audio: las preescuchas de 30 s que sirve Apple y el de los archivos propios, que sirve el
+  // mismo servidor local que la interfaz ('self').
+  "media-src 'self' https://*.itunes.apple.com",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
-  "frame-src 'none'",
+  // Reproductores oficiales de YouTube y SoundCloud (para escuchar el set en la app).
+  'frame-src https://www.youtube-nocookie.com https://w.soundcloud.com',
 ].join('; ')
 
 function contentSecurityPolicy(): Plugin {

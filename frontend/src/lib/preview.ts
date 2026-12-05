@@ -5,6 +5,8 @@
 
 import { useSyncExternalStore } from 'react'
 
+import { claimAudio, registerPauser } from './audioFocus'
+
 export type PreviewStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
 
 export interface PreviewState {
@@ -66,8 +68,17 @@ export function togglePreview(url: string): void {
   } else {
     set({ status: 'loading' })
   }
+  claimAudio('preview')
   play(el)
 }
+
+// Si empieza a sonar el set, la preescucha se pausa (y se puede reanudar donde iba).
+registerPauser('preview', () => {
+  if (audio && (state.status === 'playing' || state.status === 'loading')) {
+    audio.pause()
+    set({ status: 'paused' })
+  }
+})
 
 /** Para y olvida la preescucha en curso (p. ej. al salir de la pantalla del set). */
 export function stopPreview(): void {

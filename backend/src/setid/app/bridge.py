@@ -14,6 +14,7 @@ Cada método devuelve ``{"ok": true, "data": ...}`` o ``{"ok": false, "error": "
 
 from __future__ import annotations
 
+import base64
 import functools
 import logging
 import webbrowser
@@ -23,6 +24,7 @@ from typing import Any, ParamSpec, Protocol
 from pydantic import BaseModel, ValidationError
 
 from setid import __version__
+from setid.app.media import LocalServer, player_source
 from setid.exports import ExportFormat, ExportMeta, export
 from setid.jobs.manager import JobError, JobManager
 from setid.links import is_allowed_external
@@ -104,11 +106,13 @@ class Api:
         store: SettingsStore,
         window: WindowPort | None = None,
         open_url: Callable[[str], object] = webbrowser.open,
+        server: LocalServer | None = None,
     ) -> None:
         self._manager = manager
         self._store = store
         self._window = window
         self._open_url = open_url
+        self._server = server or LocalServer()
 
     def _bind_window(self, window: WindowPort) -> None:
         self._window = window
@@ -147,6 +151,31 @@ class Api:
     @_endpoint
     def delete_job(self, job_id: object) -> Any:
         self._manager.delete(_job_id(job_id))
+        return None
+
+    @_endpoint
+    def open_player(self, job_id: object) -> Any:
+        """Cómo reproducir el set dentro de la app (reproductor incrustado o archivo local)."""
+        job = self._manager.repo.get(_job_id(job_id))
+        if job is None:
+            raise JobError("El trabajo no existe.")
+        return player_source(job, self._server)
+
+    @_endpoint
+    def get_waveform(self, job_id: object) -> Any:
+        """Forma de onda del set (tres bandas, en base64) y si se está dibujando ahora."""
+        waveform, building = self._manager.waveform(_job_id(job_id))
+        data = (
+            {"buckets": waveform.buckets, "bands": base64.b64encode(waveform.bands).decode()}
+            if waveform
+            else None
+        )
+        return {"waveform": data, "building": building}
+
+    @_endpoint
+    def build_waveform(self, job_id: object) -> Any:
+        """Dibuja la forma de onda de un set analizado antes de que existiera."""
+        self._manager.build_waveform(_job_id(job_id))
         return None
 
     @_endpoint

@@ -229,6 +229,73 @@ def test_artwork_lookup_can_be_disabled(app: AppContext, events: Events, demo_fi
     assert all(t["cover_url"] is None for t in ok(app.api.get_job(job["id"]))["tracklist"])
 
 
+def test_uploaded_set_can_be_played_in_the_app(
+    app: AppContext, events: Events, demo_file: Path
+) -> None:
+    import urllib.request
+
+    job = ok(app.api.create_job_from_file(str(demo_file)))
+    events.wait_status(job["id"], JobStatus.DONE)
+    player = ok(app.api.open_player(job["id"]))
+    assert player["kind"] == "file"
+    with urllib.request.urlopen(player["url"], timeout=5) as response:  # noqa: S310
+        assert response.headers["Content-Type"] == "audio/wav"
+        assert response.read(4) == b"RIFF"
+    assert not app.api.open_player(9999)["ok"]
+    assert not app.api.open_player("1")["ok"]
+
+
+def test_waveform_is_drawn_while_analysing_and_on_demand(
+    app: AppContext, events: Events, demo_file: Path, tmp_path: Path
+) -> None:
+    import base64
+
+    from sqlmodel import Session
+
+    from setid.db.tables import WaveformRow
+
+    job = ok(app.api.create_job_from_file(str(demo_file)))
+    events.wait_status(job["id"], JobStatus.DONE)
+    info = ok(app.api.get_waveform(job["id"]))
+    assert info["building"] is False
+    bands = base64.b64decode(info["waveform"]["bands"])
+    buckets = info["waveform"]["buckets"]
+    assert len(bands) == 3 * buckets
+    assert max(bands) > 200  # el set suena: la onda no está vacía
+
+    # La copia de caché se lleva también la onda.
+    copy = demo_file.with_name("copia.wav")
+    shutil.copy(demo_file, copy)
+    cached = ok(app.api.create_job_from_file(str(copy)))
+    events.wait_status(cached["id"], JobStatus.DONE)
+    assert ok(app.api.get_waveform(cached["id"]))["waveform"]["bands"] == info["waveform"]["bands"]
+
+    # Un set analizado antes de que existiera la onda: se dibuja bajo demanda.
+    with Session(app.engine) as session:
+        row = session.get(WaveformRow, job["id"])
+        assert row is not None
+        session.delete(row)
+        session.commit()
+    assert ok(app.api.get_waveform(job["id"]))["waveform"] is None
+    assert ok(app.api.build_waveform(job["id"])) is None
+    events.wait(lambda e: e["type"] == "waveform" and e["status"] == "building")
+    events.wait(lambda e: e["type"] == "waveform" and e["status"] == "ready")
+    rebuilt = ok(app.api.get_waveform(job["id"]))["waveform"]
+    assert rebuilt["bands"] == info["waveform"]["bands"]  # el mismo audio, la misma onda
+
+    # Si el archivo ya no está, se dice por qué.
+    moved = shutil.copy(demo_file, tmp_path / "se-mueve.wav")
+    other = ok(app.api.create_job_from_file(str(moved), True))
+    events.wait_status(other["id"], JobStatus.DONE)
+    Path(moved).unlink()
+    ok(app.api.build_waveform(other["id"]))
+    failed = events.wait(
+        lambda e: e["type"] == "waveform" and e["job_id"] == other["id"] and e["status"] == "error"
+    )
+    assert "ya no está" in failed["error"]
+    assert not app.api.build_waveform(9999)["ok"]
+
+
 def test_seen_marks_the_track_in_every_set(
     app: AppContext, events: Events, demo_file: Path
 ) -> None:
@@ -313,9 +380,7 @@ def fake_youtube(monkeypatch: pytest.MonkeyPatch, demo_file: Path) -> list[str]:
         shutil.copy(demo_file, target)
         return target
 
-    def fetch_community(
-        source: CanonicalSource, *, max_comments: int, timeout: float
-    ) -> CommunityData:
+    def fetch_community(source: CanonicalSource, **_: object) -> CommunityData:
         return CommunityData(description="Grabado en directo.", comments=[])
 
     monkeypatch.setattr(ytdlp, "fetch_metadata", fetch_metadata)

@@ -12,6 +12,10 @@ Qué se busca:
 * **Preguntas y respuestas**: ``23:15 track id?`` / ``alguien sabe el tema del 1:02:00``. Las
   respuestas a esa pregunta (``It's Artista - Título``) se colocan en su marca de tiempo.
 * **Unreleased**: «unreleased», «forthcoming», «dubplate», «ID», «sin publicar»… se marcan.
+* **SoundCloud**: cada comentario va pegado a un punto de la onda, así que casi nunca lleva
+  la hora escrita. Ese punto hace de marca de tiempo: un «ID?» queda en su sitio, y un
+  «Artista - Título» dejado cerca (las respuestas se ponen en el mismo punto) es su
+  respuesta. Los comentarios de quien subió el set se reconocen por su id.
 
 No se hace scraping de webs de terceros: solo se usa lo que devuelve yt-dlp del propio vídeo.
 """
@@ -115,6 +119,20 @@ _UNRELEASED_SUFFIX = re.compile(
     re.IGNORECASE,
 )
 _ID_WORDS = {"id", "unknown", "?", "??", "???", "desconocido"}
+_URL = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|net|org|io|sc|ly)/", re.IGNORECASE)
+# SoundCloud: una respuesta cuenta para una pregunta si está a menos de esto en la onda.
+REPLY_WINDOW_S = 20.0
+# Palabras de reacción: si un lado de «A - B» solo tiene estas, no es un track.
+_REACTION_TEXT = """
+    a absolute absolutely amazing an and banger bangers beautiful best big bomb bro bruh but
+    choon class crazy damn dope drop drops epic fire fucking god goes good great hard heat
+    heater huge i im incredible insane is it its just killer lets lit lol love lovely mad
+    man massive mate me my nice no oh omg one pure really sick so such that the this tune
+    tunes unreal vibe vibes what wow yes yeah yo you
+    brutal buah buenisimo buenísimo bueno como del el es esto gracias joya la lo madre mia
+    mía muy pedazo que qué tema temazo vaya
+"""
+_REACTION_WORDS = frozenset(_REACTION_TEXT.split())
 
 
 def parse_timestamp(text: str) -> float:
@@ -204,6 +222,12 @@ def tracklist_from_text(text: str) -> list[tuple[float | None, ParsedTrack, str]
 # --- Comentarios --------------------------------------------------------------------------
 
 
+def _seconds(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if 0 <= value < 10**10 else None
+
+
 @dataclass(frozen=True)
 class Comment:
     id: str
@@ -213,13 +237,21 @@ class Comment:
     likes: int
     is_pinned: bool
     by_uploader: bool
+    # SoundCloud: el punto del set (en la onda) en el que se dejó el comentario.
+    start_s: float | None = None
+    # Cuándo se escribió (epoch); sirve para saber qué respuesta va después de qué pregunta.
+    created: float | None = None
 
     @classmethod
-    def from_ytdlp(cls, raw: dict[str, Any]) -> Comment | None:
+    def from_ytdlp(cls, raw: dict[str, Any], uploader_id: str | None = None) -> Comment | None:
         text = raw.get("text")
         if not isinstance(text, str) or not text.strip():
             return None
         likes = raw.get("like_count")
+        author_id = raw.get("author_id")
+        by_uploader = bool(raw.get("author_is_uploader")) or (
+            uploader_id is not None and author_id is not None and str(author_id) == uploader_id
+        )
         return cls(
             id=str(raw.get("id") or ""),
             parent=str(raw.get("parent") or "root"),
@@ -227,7 +259,9 @@ class Comment:
             author=raw.get("author") if isinstance(raw.get("author"), str) else None,
             likes=likes if isinstance(likes, int) and likes >= 0 else 0,
             is_pinned=bool(raw.get("is_pinned")),
-            by_uploader=bool(raw.get("author_is_uploader")),
+            by_uploader=by_uploader,
+            start_s=_seconds(raw.get("start_time")),
+            created=_seconds(raw.get("timestamp")),
         )
 
 
@@ -235,7 +269,8 @@ def _origin(comment: Comment) -> str:
     if comment.is_pinned:
         return "comentario fijado"
     if comment.by_uploader:
-        return "comentario del canal"
+        # En SoundCloud (comentarios en la onda) no hay «canal»: es quien subió el set.
+        return "comentario del artista" if comment.start_s is not None else "comentario del canal"
     return f"comentario de {comment.author}" if comment.author else "comentario"
 
 
@@ -286,8 +321,78 @@ def _answer_track(text: str) -> tuple[float | None, ParsedTrack] | None:
     return None
 
 
-def parse_community(description: str | None, comments: Iterable[dict[str, Any]]) -> CommunityResult:
-    parsed = [c for raw in comments if isinstance(raw, dict) if (c := Comment.from_ytdlp(raw))]
+def _is_chatter(track: ParsedTrack) -> bool:
+    """«wow - insane», «I have heard your record - it was pleasant to me»: no es un track.
+
+    Un lado es charla si todas sus palabras son de reacción, salvo que vaya En Mayúsculas
+    Como Un Título («Disclosure - You & Me»; el artista de una sola palabra no cuenta: el
+    móvil pone en mayúscula la primera letra del comentario), o si es una frase: cuatro
+    palabras o más, casi todas en minúscula.
+    """
+
+    def chatter(side: str, *, first: bool) -> bool:
+        words = re.findall(r"[^\W\d_]+", side)
+        if not words:
+            return True
+        lower = sum(not w[0].isupper() for w in words)
+        if len(words) >= 4 and lower * 2 > len(words):
+            return True
+        if any(w.lower() not in _REACTION_WORDS for w in words):
+            return False
+        titled = lower == 0 and not all(w.isupper() for w in words if len(w) > 1)
+        return not titled or (first and len(words) == 1)
+
+    return chatter(track.artist, first=True) or chatter(track.title, first=False)
+
+
+def _waveform_track(comment: Comment) -> ParsedTrack | None:
+    """El track que nombra un comentario puesto en la onda sin escribir la hora.
+
+    Solo comentarios cortos (como mucho tres líneas) con una línea «Artista - Título», quizá
+    con «@usuario», «es…», «it's…» delante.
+    """
+    if _URL.search(comment.text):  # autopromoción («escucha mi track: http://…»)
+        return None
+    lines = [line for line in comment.text.splitlines() if line.strip()]
+    if not lines or len(lines) > 3:
+        return None
+    for line in lines:
+        track = split_track(_ANSWER_PREFIX.sub("", line, count=1))
+        if track and len(track.artist.split()) <= 8:
+            return track
+    return None
+
+
+def _question_for(answer: Comment, questions: Sequence[Comment]) -> Comment | None:
+    """La pregunta «ID?» que contesta un comentario de la onda: la más cercana en el set
+    (SoundCloud pone la respuesta en el mismo punto) y escrita antes que la respuesta."""
+    assert answer.start_s is not None  # noqa: S101
+    best: tuple[float, Comment] | None = None
+    for q in questions:
+        if q.start_s is None or q.id == answer.id or q.author == answer.author:
+            continue
+        gap = abs(q.start_s - answer.start_s)
+        if gap > REPLY_WINDOW_S:
+            continue
+        if q.created is not None and answer.created is not None and answer.created < q.created:
+            continue
+        if best is None or gap < best[0]:
+            best = (gap, q)
+    return best[1] if best else None
+
+
+def parse_community(
+    description: str | None,
+    comments: Iterable[dict[str, Any]],
+    *,
+    uploader_id: str | None = None,
+) -> CommunityResult:
+    parsed = [
+        c
+        for raw in comments
+        if isinstance(raw, dict)
+        if (c := Comment.from_ytdlp(raw, uploader_id))
+    ]
     result = CommunityResult()
 
     # 1. El tracklist «oficial»: descripción > comentario fijado/del canal > más likes.
@@ -305,21 +410,44 @@ def parse_community(description: str | None, comments: Iterable[dict[str, Any]])
     if candidates:
         _, result.tracklist, result.tracklist_origin = max(candidates, key=lambda x: x[0])
 
-    # 2. Menciones sueltas y preguntas en comentarios raíz.
+    # 2. Menciones sueltas y preguntas en comentarios raíz. La hora es la que se escribe en
+    #    el texto o, en SoundCloud, el punto de la onda en el que se dejó el comentario.
     questions: dict[str, float | None] = {}
+    on_waveform: list[Comment] = []  # preguntas puestas en un punto de la onda
+    named: list[tuple[Comment, ParsedTrack]] = []  # tracks nombrados en la onda, sin hora
     for c in parsed:
         if c.parent != "root" or c.id in tracklist_comment_ids:
             continue
         stamps = [parse_timestamp(t) for t in _TIMESTAMP.findall(c.text)]
         # «23:15 Is this Artist - Title?» también es una pregunta: no es una afirmación.
         if _QUESTION.search(c.text) or c.text.rstrip().endswith("?"):
-            questions[c.id] = stamps[0] if stamps else None
+            questions[c.id] = stamps[0] if stamps else c.start_s
+            if c.start_s is not None:
+                on_waveform.append(c)
             continue
-        for line in _parse_lines(c.text):
-            if line.track and line.start_s is not None:
-                result.hints.append(
-                    _hint(HintKind.COMMENT, line.start_s, line.track, _origin(c), c, line.raw)
-                )
+        typed = [line for line in _parse_lines(c.text) if line.track and line.start_s is not None]
+        for line in typed:
+            assert line.track is not None  # noqa: S101
+            result.hints.append(
+                _hint(HintKind.COMMENT, line.start_s, line.track, _origin(c), c, line.raw)
+            )
+        if not typed and c.start_s is not None and (track := _waveform_track(c)):
+            named.append((c, track))
+
+    # 2b. SoundCloud: las respuestas no vienen enlazadas a su pregunta, sino en el mismo
+    #     punto de la onda. Un track nombrado junto a un «ID?» es la respuesta a esa pregunta.
+    for c, track in named:
+        assert c.start_s is not None  # noqa: S101
+        if not c.by_uploader and _is_chatter(track):
+            continue
+        if question := _question_for(c, on_waveform):
+            when = questions[question.id]
+            origin = f"respuesta de {c.author}" if c.author else "respuesta"
+            if c.by_uploader:
+                origin = "respuesta del artista"
+            result.hints.append(_hint(HintKind.REPLY, when, track, origin, c, c.text))
+        else:
+            result.hints.append(_hint(HintKind.COMMENT, c.start_s, track, _origin(c), c, c.text))
 
     # 3. Respuestas a preguntas: se colocan en la marca de tiempo de la pregunta.
     for c in parsed:

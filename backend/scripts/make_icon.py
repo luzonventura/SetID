@@ -1,4 +1,4 @@
-"""Genera el logo de SetID: ``setid.ico`` (Windows), ``setid.icns`` (Mac), ``favicon.svg`` y un
+"""Genera el logo de Wave: ``setid.ico`` (Windows), ``setid.icns`` (Mac), ``favicon.svg`` y un
 PNG grande.
 
 Sin dependencias: rasteriza la geometría con supermuestreo y escribe PNG/ICO a mano, así
@@ -6,8 +6,9 @@ el icono se puede regenerar en cualquier máquina.
 
     uv run python scripts/make_icon.py
 
-El logo: un anillo (disco / barrido de reconocimiento) con un hueco arriba a la derecha y un
-punto central, en azul hielo sobre negro azulado.
+El logo: un anillo (disco / barrido de reconocimiento) con un hueco arriba a la derecha y tres
+barras de ecualizador en el centro (lo que suena), en azul hielo sobre azul noche. Es de la
+misma familia que Crate: mismo anillo y misma rejilla, con su propio símbolo y color.
 """
 
 from __future__ import annotations
@@ -48,14 +49,23 @@ CORNER = 56.0
 CENTER = 128.0
 RING_R = 72.0
 GAP_FROM, GAP_TO = -80.0, -10.0  # grados; el hueco queda arriba a la derecha
-DOT_R = 23.0
-BG = (0x07, 0x09, 0x0C)
+# Las barras del ecualizador: (x, y de arriba, y de abajo), con los extremos redondeados.
+BARS = ((101.0, 117.0, 139.0), (128.0, 99.0, 157.0), (155.0, 111.0, 145.0))
+BAR_STROKE = 20.0
+# Fondo en degradado de arriba abajo (azul noche) y la marca en azul hielo.
+BG_TOP = (0x0E, 0x2F, 0x4D)
+BG_BOTTOM = (0x07, 0x16, 0x24)
 INK = (0x7D, 0xD3, 0xFC)
 
 
 def stroke_for(size: int) -> float:
     # En tamaños pequeños el trazo es más grueso para que siga leyéndose.
     return 26.0 if size >= 48 else 26.0 + (48 - size) * 0.55
+
+
+def bar_stroke_for(size: int) -> float:
+    # Las barras engordan menos: si no, en 16 px se juntan en un bloque.
+    return BAR_STROKE if size >= 48 else BAR_STROKE + (48 - size) * 0.25
 
 
 def gap_for(size: int) -> tuple[float, float]:
@@ -77,11 +87,22 @@ def _cap(angle: float) -> tuple[float, float]:
     return CENTER + RING_R * math.cos(rad), CENTER + RING_R * math.sin(rad)
 
 
-def in_mark(x: float, y: float, stroke: float, gap: tuple[float, float]) -> bool:
+def in_bars(x: float, y: float, stroke: float) -> bool:
+    half = stroke / 2
+    for bx, top, bottom in BARS:
+        nearest = min(max(y, top), bottom)
+        if math.hypot(x - bx, y - nearest) <= half:
+            return True
+    return False
+
+
+def in_mark(
+    x: float, y: float, stroke: float, gap: tuple[float, float], bar_stroke: float = BAR_STROKE
+) -> bool:
+    if in_bars(x, y, bar_stroke):
+        return True
     dx, dy = x - CENTER, y - CENTER
     dist = math.hypot(dx, dy)
-    if dist <= DOT_R:
-        return True
     half = stroke / 2
     if abs(dist - RING_R) <= half:
         angle = math.degrees(math.atan2(dy, dx))
@@ -89,6 +110,15 @@ def in_mark(x: float, y: float, stroke: float, gap: tuple[float, float]) -> bool
             return True
     # Extremos redondeados del arco.
     return any(math.hypot(x - cx, y - cy) <= half for cx, cy in map(_cap, gap))
+
+
+def background(y: float) -> tuple[float, ...]:
+    t = min(1.0, max(0.0, y / CANVAS))
+    return tuple(top + (bottom - top) * t for top, bottom in zip(BG_TOP, BG_BOTTOM, strict=True))
+
+
+def hex_color(rgb: tuple[int, int, int]) -> str:
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
 def render(size: int, samples: int = 4, inset: float = 0.0) -> bytes:
@@ -99,6 +129,7 @@ def render(size: int, samples: int = 4, inset: float = 0.0) -> bytes:
     content = size * (1 - 2 * inset)
     offset = size * inset
     stroke = stroke_for(round(content))
+    bar_stroke = bar_stroke_for(round(content))
     gap = gap_for(round(content))
     scale = CANVAS / content
     rows = bytearray()
@@ -112,14 +143,15 @@ def render(size: int, samples: int = 4, inset: float = 0.0) -> bytes:
                     y = (py + (sy + 0.5) / samples - offset) * scale
                     if in_rounded_square(x, y):
                         bg += 1
-                        if in_mark(x, y, stroke, gap):
+                        if in_mark(x, y, stroke, gap, bar_stroke):
                             mark += 1
             total = samples * samples
             if bg == 0:
                 rows += b"\x00\x00\x00\x00"
                 continue
             t = mark / bg
-            rgb = [round(b + (i - b) * t) for b, i in zip(BG, INK, strict=True)]
+            base = background((py + 0.5 - offset) * scale)
+            rgb = [round(b + (i - b) * t) for b, i in zip(base, INK, strict=True)]
             rows += bytes([*rgb, round(255 * bg / total)])
     return bytes(rows)
 
@@ -164,14 +196,20 @@ def icns(images: dict[int, bytes]) -> bytes:
 def svg() -> str:
     start = _cap(GAP_TO)
     end = _cap(GAP_FROM)
+    bars = " ".join(f"M {x:g} {top:g} V {bottom:g}" for x, top, bottom in BARS)
+    ink = hex_color(INK)
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">'
-        f'<rect width="256" height="256" rx="{CORNER:g}" fill="#07090c"/>'
+        '<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0" stop-color="{hex_color(BG_TOP)}"/>'
+        f'<stop offset="1" stop-color="{hex_color(BG_BOTTOM)}"/>'
+        "</linearGradient></defs>"
+        f'<rect width="256" height="256" rx="{CORNER:g}" fill="url(#bg)"/>'
+        f'<g fill="none" stroke="{ink}" stroke-linecap="round">'
         f'<path d="M {start[0]:.2f} {start[1]:.2f} A {RING_R:g} {RING_R:g} 0 1 1 '
-        f'{end[0]:.2f} {end[1]:.2f}" fill="none" stroke="#7dd3fc" stroke-width="26" '
-        'stroke-linecap="round"/>'
-        f'<circle cx="{CENTER:g}" cy="{CENTER:g}" r="{DOT_R:g}" fill="#7dd3fc"/>'
-        "</svg>\n"
+        f'{end[0]:.2f} {end[1]:.2f}" stroke-width="26"/>'
+        f'<path d="{bars}" stroke-width="{BAR_STROKE:g}"/>'
+        "</g></svg>\n"
     )
 
 

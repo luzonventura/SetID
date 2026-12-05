@@ -1,15 +1,18 @@
 """Construye la app de escritorio: interfaz (Vite) + ejecutables (PyInstaller).
 
-    uv run python scripts/build_app.py              # backend/dist/SetID/SetID.exe
+    uv run python scripts/build_app.py              # backend/dist/Wave/Wave.exe
     uv run python scripts/build_app.py --shortcuts  # y accesos directos en Inicio y Escritorio
 
-En el Mac genera ``backend/dist/SetID.app`` (con ffmpeg dentro: define ``SETID_FFMPEG_DIR``) y,
-con ``--dmg``, el instalador ``backend/dist/SetID-<versión>-mac-arm64.dmg``. Para el .dmg hacen
+En el Mac genera ``backend/dist/Wave.app`` (con ffmpeg dentro: define ``SETID_FFMPEG_DIR``) y,
+con ``--dmg``, el instalador ``backend/dist/Wave-<versión>-mac-arm64.dmg``. Para el .dmg hacen
 falta ``create-dmg`` (``brew install create-dmg``) y Pillow para el fondo
 (``uv run --with pillow python scripts/build_app.py --dmg``).
 
-Los accesos directos llevan el mismo AppUserModelID que la ventana, así que al anclar SetID
+Los accesos directos llevan el mismo AppUserModelID que la ventana, así que al anclar Wave
 a la barra de tareas se agrupa bien y conserva su icono.
+
+La app se llamaba SetID: se borran la carpeta ``dist/SetID`` y los accesos directos
+``SetID.lnk`` que apuntaban a ella, para que no quede un acceso a un ejecutable viejo.
 """
 
 from __future__ import annotations
@@ -27,8 +30,11 @@ ROOT = BACKEND.parent
 FRONTEND = ROOT / "frontend"
 SPEC = BACKEND / "packaging" / "setid.spec"
 DIST = BACKEND / "dist"
-APP_DIR = DIST / "SetID"
-MAC_APP = DIST / "SetID.app"
+APP_NAME = "Wave"
+APP_DIR = DIST / APP_NAME
+MAC_APP = DIST / f"{APP_NAME}.app"
+# El nombre anterior de la app: su build y sus accesos directos se retiran.
+LEGACY_NAME = "SetID"
 
 
 def run(args: list[str], cwd: Path) -> None:
@@ -63,19 +69,42 @@ def build_executables() -> None:
     )
 
 
+def shortcut_folders() -> list[Path]:
+    return [
+        Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+        Path(os.environ["USERPROFILE"]) / "Desktop",
+    ]
+
+
+def remove_legacy_build() -> None:
+    """Quita la build con el nombre anterior y sus accesos directos (solo los nuestros)."""
+    legacy_dir = DIST / LEGACY_NAME
+    if legacy_dir.is_dir():
+        shutil.rmtree(legacy_dir, ignore_errors=True)
+        print(f"  retirada la build anterior: {legacy_dir}")
+    if sys.platform != "win32":
+        return
+    legacy_exe = str(legacy_dir / f"{LEGACY_NAME}.exe").lower()
+    # Un .lnk guarda la ruta del destino en ANSI y/o en UTF-16.
+    needles = [legacy_exe.encode("mbcs", "ignore"), legacy_exe.encode("utf-16-le")]
+    for folder in shortcut_folders():
+        link = folder / f"{LEGACY_NAME}.lnk"
+        # Solo si apunta a nuestra carpeta dist: no se toca otro acceso con el mismo nombre.
+        data = link.read_bytes().lower() if link.is_file() else b""
+        if any(needle and needle in data for needle in needles):
+            link.unlink()
+            print(f"  retirado el acceso directo anterior: {link}")
+
+
 def create_shortcuts() -> None:
     """Accesos directos de Inicio y Escritorio con el AppUserModelID de la app."""
     if sys.platform != "win32":
         return
     from setid.app.desktop import APP_USER_MODEL_ID
 
-    target = APP_DIR / "SetID.exe"
-    folders = [
-        Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
-        Path(os.environ["USERPROFILE"]) / "Desktop",
-    ]
-    for folder in folders:
-        link = folder / "SetID.lnk"
+    target = APP_DIR / f"{APP_NAME}.exe"
+    for folder in shortcut_folders():
+        link = folder / f"{APP_NAME}.lnk"
         # WScript.Shell crea el .lnk; la propiedad AppUserModelID se fija con la API de
         # propiedades del shell (Shell.Application no la expone).
         script = f"""
@@ -83,7 +112,7 @@ $s = (New-Object -ComObject WScript.Shell).CreateShortcut('{link}')
 $s.TargetPath = '{target}'
 $s.WorkingDirectory = '{APP_DIR}'
 $s.IconLocation = '{target},0'
-$s.Description = 'SetID: extractor de tracklists'
+$s.Description = 'Wave: extractor de tracklists'
 $s.Save()
 """
         run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], BACKEND)
@@ -135,13 +164,13 @@ def check_mac_app() -> None:
     run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(MAC_APP)], BACKEND)
     macos = MAC_APP / "Contents" / "MacOS"
     tools = MAC_APP / "Contents" / "Frameworks" / "bin"
-    run([str(macos / "setid-cli"), "--yt-dlp", "--version"], BACKEND)
+    run([str(macos / "wave-cli"), "--yt-dlp", "--version"], BACKEND)
     run([str(tools / "ffmpeg"), "-hide_banner", "-version"], BACKEND)
     run([str(tools / "ffprobe"), "-hide_banner", "-version"], BACKEND)
 
 
 def build_dmg() -> Path:
-    """Instalador .dmg con fondo propio, el icono de SetID y el acceso a Aplicaciones."""
+    """Instalador .dmg con fondo propio, el icono de Wave y el acceso a Aplicaciones."""
     import make_dmg_background as bg  # junto a este script; necesita Pillow
 
     create_dmg = shutil.which("create-dmg")
@@ -166,10 +195,10 @@ def build_dmg() -> Path:
         ],
         BACKEND,
     )
-    dmg = DIST / f"SetID-{version()}-mac-arm64.dmg"
+    dmg = DIST / f"{APP_NAME}-{version()}-mac-arm64.dmg"
     args = [
         create_dmg,
-        "--volname", "SetID",
+        "--volname", APP_NAME,
         "--volicon", str(BACKEND / "src" / "setid" / "app" / "assets" / "setid.icns"),
         "--background", str(background),
         "--window-pos", "200", "120",
@@ -205,13 +234,14 @@ def main() -> None:
     if not args.skip_frontend:
         build_frontend()
     build_executables()
+    remove_legacy_build()
     if sys.platform == "darwin":
         check_mac_app()
         print(f"\nListo: {MAC_APP}")
         if args.dmg:
             print(f"Instalador: {build_dmg()}")
         return
-    print(f"\nListo: {APP_DIR / 'SetID.exe'}")
+    print(f"\nListo: {APP_DIR / f'{APP_NAME}.exe'}")
     if args.shortcuts:
         create_shortcuts()
 

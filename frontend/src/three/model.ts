@@ -23,7 +23,8 @@ const ARM_LENGTH = 2.3
 /** Radio «de reposo»: la aguja fuera del disco, sobre el soporte del brazo. */
 export const ARM_REST_R = 2.2
 
-export type TurntableMode = 'idle' | 'cue' | 'playing' | 'done'
+/** «paused»: el set está en pausa en la app; el plato para y la aguja queda en su sitio. */
+export type TurntableMode = 'idle' | 'cue' | 'playing' | 'paused' | 'done'
 
 export interface GrooveBand {
   position: number
@@ -104,7 +105,7 @@ export function stylusPosition(yaw: number): { x: number; z: number } {
 /** Velocidad de giro objetivo (rad/s). 33⅓ rpm reales al analizar. */
 export function targetSpin(mode: TurntableMode): number {
   const rpm33 = (33.333 / 60) * Math.PI * 2
-  return { idle: 0.22, cue: 0.9, playing: rpm33, done: 0 }[mode]
+  return { idle: 0.22, cue: 0.9, playing: rpm33, paused: 0, done: 0 }[mode]
 }
 
 export function needleRadius(
@@ -112,7 +113,9 @@ export function needleRadius(
   scannedS: number | null,
   duration: number | null,
 ): number {
-  if (mode === 'playing' && duration) return radiusAt(scannedS ?? 0, duration)
+  if ((mode === 'playing' || mode === 'paused') && duration) {
+    return radiusAt(scannedS ?? 0, duration)
+  }
   if (mode === 'cue') return GROOVE_OUTER + 0.03
   return ARM_REST_R
 }

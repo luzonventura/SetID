@@ -1,20 +1,33 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { api, BridgeError } from '../api/bridge'
-import { isActive, isFinal, type Entry, type Job, type JobStatus } from '../api/types'
+import { api, BridgeError, onBridgeEvent } from '../api/bridge'
+import {
+  isActive,
+  isFinal,
+  type Entry,
+  type Job,
+  type JobStatus,
+  type WaveformInfo,
+} from '../api/types'
 import { CommunityPanel } from '../components/Community'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Cover } from '../components/Cover'
 import { PreviewCover } from '../components/PreviewCover'
 import { ExportBar } from '../components/ExportBar'
 import { RecordStage } from '../components/RecordStage'
+import { MiniPlayer, SetDeck } from '../components/SetDeck'
 import { SetTimeline } from '../components/SetTimeline'
 import { Tracklist } from '../components/Tracklist'
 import { ExternalLink, Notice, Spinner, StatusPill } from '../components/ui'
 import { catalogNumber, fileName, formatDuration, formatTime, sourceLabel } from '../lib/format'
 import { stopPreview } from '../lib/preview'
 import { href, navigate } from '../lib/router'
+import { canPlay, playFrom, togglePlay, trackAt, useSetPlayer } from '../lib/setPlayer'
+import { decodeWaveform } from '../lib/waveform'
 import { useJobs } from '../state/context'
 import type { TurntableMode } from '../three/model'
+
+const EMPTY: Entry[] = []
 
 const PHASES: { status: JobStatus; text: string }[] = [
   { status: 'downloading', text: 'Audio' },
@@ -229,15 +242,97 @@ export function JobScreen({ id }: { id: number }) {
   const { jobs, tracklists, community: communities, loadDetail } = useJobs()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [highlight, setHighlight] = useState<number | null>(null)
   const [tab, setTab] = useState<'tracklist' | 'community'>('tracklist')
   const job = jobs[id]
   const list = tracklists[id]
   const community = communities[id]
   const status = job?.status
+  const entries = list?.entries ?? EMPTY
+
+  // Reproductor del set (solo este set: el estado es global, de toda la app).
+  const playable = useSetPlayer((s) => s.jobId === id && canPlay(s))
+  const started = useSetPlayer((s) => s.jobId === id && s.started)
+  const sounding = useSetPlayer(
+    (s) => s.jobId === id && (s.status === 'playing' || s.status === 'buffering'),
+  )
+  const nowPlaying = useSetPlayer((s) =>
+    s.jobId === id && s.started ? (trackAt(entries, s.time)?.position ?? null) : null,
+  )
+  // La aguja del plato sigue al reproductor (no hace falta más precisión que medio segundo).
+  const needleS = useSetPlayer((s) =>
+    s.jobId === id && s.started ? Math.round(s.time * 2) / 2 : null,
+  )
+  const [deckVisible, setDeckVisible] = useState(true)
+  const observer = useRef<IntersectionObserver | null>(null)
+  const deckRef = useCallback((el: HTMLElement | null) => {
+    observer.current?.disconnect()
+    if (!el || !('IntersectionObserver' in window)) return
+    observer.current = new IntersectionObserver(([e]) => setDeckVisible(e.isIntersecting))
+    observer.current.observe(el)
+  }, [])
+  useEffect(() => () => observer.current?.disconnect(), [])
 
   // La preescucha que suene se para al salir de la pantalla del set.
   useEffect(() => stopPreview, [])
+
+  // Forma de onda: se pide al abrir el set y cuando el motor avisa de que está lista.
+  const [wave, setWave] = useState<WaveformInfo | null>(null)
+  const [waveError, setWaveError] = useState<string | null>(null)
+  const autoBuilt = useRef(false)
+  const loadWave = useCallback(() => {
+    api.getWaveform(id).then(setWave, () => setWave({ waveform: null, building: false }))
+  }, [id])
+  const buildWave = useCallback(() => {
+    setWaveError(null)
+    setWave((w) => (w ? { ...w, building: true } : w))
+    api.buildWaveform(id).catch((e) => {
+      setWave((w) => (w ? { ...w, building: false } : w))
+      setWaveError(e instanceof BridgeError ? e.message : 'No se ha podido dibujar la onda.')
+    })
+  }, [id])
+  useEffect(() => {
+    if (status === 'done') loadWave()
+  }, [status, loadWave])
+  useEffect(
+    () =>
+      onBridgeEvent((event) => {
+        if (event.type !== 'waveform' || event.job_id !== id) return
+        if (event.status === 'ready') loadWave()
+        else if (event.status === 'building') setWave((w) => (w ? { ...w, building: true } : w))
+        else {
+          setWave((w) => (w ? { ...w, building: false } : w))
+          setWaveError(event.error ?? 'No se ha podido dibujar la onda.')
+        }
+      }),
+    [id, loadWave],
+  )
+  // Los archivos propios están en el disco: su onda se dibuja sola (tarda segundos).
+  useEffect(() => {
+    if (job?.source_type !== 'upload' || !wave || wave.waveform || wave.building) return
+    if (autoBuilt.current) return
+    autoBuilt.current = true
+    buildWave()
+  }, [job?.source_type, wave, buildWave])
+  const waveData = wave?.waveform ?? null
+  const waveform = useMemo(() => (waveData ? decodeWaveform(waveData) : null), [waveData])
+
+  // Espacio: escuchar o pausar el set (si no se está escribiendo ni sobre un control).
+  useEffect(() => {
+    if (!playable) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, button, a, [role="slider"], iframe, dialog'))
+        return
+      e.preventDefault()
+      togglePlay()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [playable])
 
   // El componente se monta de nuevo por cada id (key en App), así que no hay que limpiar.
   useEffect(() => {
@@ -267,7 +362,6 @@ export function JobScreen({ id }: { id: number }) {
   }
   if (!job) return <Spinner label="Cargando trabajo" />
 
-  const entries = list?.entries ?? []
   const tracks = entries.filter((e) => e.source !== 'unknown').length
   const communityTotal = community ? community.tracklist.length + community.mentions.length : 0
   const running = isActive(job.status) || job.status === 'queued'
@@ -298,14 +392,18 @@ export function JobScreen({ id }: { id: number }) {
       if (next) navigate({ name: 'job', id: next.id })
     })
 
-  const remove = () =>
-    act(async () => {
-      if (!window.confirm('¿Borrar este trabajo y su tracklist del historial?')) return
+  const remove = async () => {
+    setDeleting(true)
+    await act(async () => {
       await api.deleteJob(job.id)
       navigate({ name: 'home' })
     })
+    setDeleting(false)
+    setConfirmDelete(false)
+  }
 
-  const select = (position: number) => {
+  /** Del reproductor (o del disco) al tracklist: lleva a la fila del track y la resalta. */
+  const goTo = (position: number) => {
     setHighlight(position)
     setTab('tracklist')
     requestAnimationFrame(() =>
@@ -315,17 +413,37 @@ export function JobScreen({ id }: { id: number }) {
     )
   }
 
-  const deckMode: TurntableMode =
-    job.status === 'done'
+  /** Del tracklist (o del disco, o de la línea de tiempo) al reproductor: suena desde ahí. */
+  const listen = (position: number) => {
+    const entry = entries.find((e) => e.position === position)
+    if (playable && entry) {
+      setHighlight(position)
+      playFrom(entry.start_s)
+    } else {
+      goTo(position)
+    }
+  }
+
+  const deckMode: TurntableMode = started
+    ? sounding
+      ? 'playing'
+      : 'paused'
+    : job.status === 'done'
       ? 'done'
       : job.status === 'queued'
         ? 'cue'
         : isActive(job.status)
           ? 'playing'
           : 'idle'
+  const done = job.status === 'done'
+
+  const showMini = started && !deckVisible && Boolean(job.duration_s)
 
   return (
-    <article className="space-y-12" aria-labelledby="job-title">
+    <article
+      className={`space-y-12 transition-[padding] ${showMini ? 'pb-20' : ''}`}
+      aria-labelledby="job-title"
+    >
       <header>
         <div className="label flex animate-rise flex-wrap items-center gap-x-5 gap-y-2">
           <a href={href({ name: 'home' })} className="link !text-chalk">
@@ -369,10 +487,10 @@ export function JobScreen({ id }: { id: number }) {
           mode={deckMode}
           duration={job.duration_s}
           entries={entries}
-          scannedS={running ? scanned : null}
+          scannedS={started ? needleS : running ? scanned : null}
           catalog={catalogNumber(job.id)}
           className="-mx-5 aspect-[1.25] animate-rise [animation-delay:100ms] sm:-mx-10 lg:col-span-7 lg:mx-0 lg:-ml-10"
-          onSelect={select}
+          onSelect={listen}
         />
 
         <aside
@@ -395,7 +513,7 @@ export function JobScreen({ id }: { id: number }) {
           {running ? (
             <NowPlaying entries={entries} />
           ) : (
-            job.status === 'done' && <CoverWall entries={entries} onSelect={select} />
+            done && <CoverWall entries={entries} onSelect={listen} />
           )}
 
           {(job.status === 'done' || entries.length > 0) && <Stats job={job} tracks={tracks} />}
@@ -416,7 +534,12 @@ export function JobScreen({ id }: { id: number }) {
               </button>
             )}
             {isFinal(job.status) && (
-              <button type="button" className="btn-danger ml-auto" onClick={remove}>
+              <button
+                type="button"
+                className="btn-danger ml-auto"
+                aria-haspopup="dialog"
+                onClick={() => setConfirmDelete(true)}
+              >
                 Borrar
               </button>
             )}
@@ -430,9 +553,28 @@ export function JobScreen({ id }: { id: number }) {
             duration={job.duration_s}
             entries={entries}
             scannedS={running ? scanned : null}
-            onSelect={select}
+            onSelect={listen}
+            onSeek={playable ? playFrom : undefined}
+            started={started}
           />
         </section>
+      )}
+
+      {/* Escuchar el set: desplegable, justo antes del tracklist. */}
+      {done && (
+        <SetDeck
+          job={job}
+          entries={entries}
+          onGoTo={goTo}
+          sectionRef={deckRef}
+          waveform={waveform}
+          waveState={{
+            building: wave?.building ?? false,
+            error: waveError,
+            canBuild: wave !== null && !wave.waveform,
+            onBuild: buildWave,
+          }}
+        />
       )}
 
       <section>
@@ -488,7 +630,14 @@ export function JobScreen({ id }: { id: number }) {
           aria-labelledby="tab-tracklist"
           hidden={tab !== 'tracklist'}
         >
-          <Tracklist entries={entries} live={running} highlight={highlight} />
+          <Tracklist
+            entries={entries}
+            live={running}
+            highlight={highlight}
+            onListen={playable ? (e) => listen(e.position) : undefined}
+            nowPlaying={nowPlaying}
+            sounding={sounding}
+          />
         </div>
         {communityTotal > 0 && community && (
           <div
@@ -503,7 +652,29 @@ export function JobScreen({ id }: { id: number }) {
         )}
       </section>
 
-      {job.status === 'done' && <ExportBar jobId={job.id} />}
+      {done && <ExportBar jobId={job.id} />}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        kicker={`${catalogNumber(job.id)} · Historial`}
+        title="¿Borrar este set?"
+        subject={title}
+        confirmLabel="Borrar el set"
+        busyLabel="Borrando…"
+        busy={deleting}
+        onConfirm={remove}
+        onClose={() => setConfirmDelete(false)}
+      >
+        Se van del historial su tracklist, la onda y lo que dice la comunidad. Las marcas de visto
+        se quedan en los demás sets
+        {job.source_type === 'upload' ? ' y tu archivo original no se toca.' : '.'}
+        <span className="mt-3 block text-chalk">No se puede deshacer.</span>
+      </ConfirmDialog>
+
+      {/* Al bajar por el tracklist, el control del set sigue a mano. */}
+      {showMini && job.duration_s && (
+        <MiniPlayer entries={entries} duration={job.duration_s} onGoTo={goTo} />
+      )}
     </article>
   )
 }

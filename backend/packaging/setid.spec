@@ -1,11 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Empaquetado con PyInstaller.
 #
-# Windows: una carpeta dist/SetID con
-#   SetID.exe      app de escritorio (sin consola)
-#   setid-cli.exe  CLI; además ejecuta yt-dlp para la app
+# Windows: una carpeta dist/Wave con
+#   Wave.exe      app de escritorio (sin consola)
+#   wave-cli.exe  CLI; además ejecuta yt-dlp para la app
 #
-# Mac: dist/SetID.app, con SetID y setid-cli en Contents/MacOS y ffmpeg/ffprobe en
+# Mac: dist/Wave.app, con Wave y wave-cli en Contents/MacOS y ffmpeg/ffprobe en
 # Contents/Frameworks/bin (el Mac no los trae y la app no puede pedir que se instalen).
 #
 # Si SETID_FFMPEG_DIR apunta a una carpeta con ffmpeg y ffprobe, se meten en el paquete
@@ -81,7 +81,7 @@ app_exe = EXE(
     app.scripts,
     [],
     exclude_binaries=True,
-    name="SetID",
+    name="Wave",
     console=False,
     icon=str(ICON),
     **exe_extra,
@@ -91,7 +91,7 @@ cli_exe = EXE(
     cli.scripts,
     [],
     exclude_binaries=True,
-    name="setid-cli",
+    name="wave-cli",
     console=True,
     icon=str(ICON),
     **exe_extra,
@@ -104,7 +104,7 @@ coll = COLLECT(
     cli_exe,
     cli.binaries,
     cli.datas,
-    name="SetID",
+    name="Wave",
 )
 
 if IS_MAC:
@@ -113,13 +113,13 @@ if IS_MAC:
     # README, «Instalar en el Mac»).
     BUNDLE(
         coll,
-        name="SetID.app",
+        name="Wave.app",
         icon=str(ICON),
-        bundle_identifier="io.github.luzonventura.setid",
+        bundle_identifier="io.github.luzonventura.wave",
         version=VERSION,
         info_plist={
-            "CFBundleName": "SetID",
-            "CFBundleDisplayName": "SetID",
+            "CFBundleName": "Wave",
+            "CFBundleDisplayName": "Wave",
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
             "CFBundleDevelopmentRegion": "es",

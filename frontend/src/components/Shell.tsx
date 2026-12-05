@@ -15,7 +15,13 @@ function Logo({ className = '' }: { className?: string }) {
         strokeWidth="26"
         strokeLinecap="round"
       />
-      <circle cx="128" cy="128" r="23" fill="var(--color-signal)" />
+      <path
+        d="M 101 117 V 139 M 128 99 V 157 M 155 111 V 145"
+        fill="none"
+        stroke="var(--color-signal)"
+        strokeWidth="20"
+        strokeLinecap="round"
+      />
     </svg>
   )
 }
@@ -95,10 +101,11 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       {/* Tira de estado, como el rótulo superior de un equipo: opaca y a todo el ancho. */}
       <header className="sticky top-0 z-40 border-b border-line bg-ink [view-transition-name:site-header]">
         <div className="mx-auto flex h-12 max-w-[1400px] items-stretch justify-between gap-6 px-5 sm:px-10">
-          <a href="#/" className="group flex items-center gap-2.5" aria-label="SetID, inicio">
+          <a href="#/" className="group flex items-center gap-2.5" aria-label="Wave, inicio">
             <Logo className="size-5 transition-transform duration-700 ease-[var(--ease-out-expo)] group-hover:rotate-[240deg]" />
+            {/* Como Crate («Crate.»): el nombre y un punto del color de la app. */}
             <span className="display text-[1.35rem] leading-none">
-              Set<span className="text-signal">ID</span>
+              Wave<span className="text-signal">.</span>
             </span>
           </a>
           <div className="flex items-center gap-6">
@@ -121,7 +128,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
             {info?.legal_notice ??
               'Herramienta de uso personal. El audio nunca se almacena ni se redistribuye.'}
           </p>
-          {info && <p className="label shrink-0">SetID · v{info.version}</p>}
+          {info && <p className="label shrink-0">Wave · v{info.version}</p>}
         </div>
       </footer>
     </div>

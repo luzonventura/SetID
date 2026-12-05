@@ -12,9 +12,11 @@ import type {
   ExportFormat,
   Job,
   JobDetail,
+  PlayerSource,
   SecretName,
   SettingsValues,
   SettingsView,
+  WaveformInfo,
 } from './types'
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string }
@@ -26,6 +28,9 @@ export interface RawApi {
   get_job(id: number): Promise<Result<JobDetail>>
   cancel_job(id: number): Promise<Result<Job>>
   delete_job(id: number): Promise<Result<null>>
+  open_player(id: number): Promise<Result<PlayerSource>>
+  get_waveform(id: number): Promise<Result<WaveformInfo>>
+  build_waveform(id: number): Promise<Result<null>>
   set_seen(
     artist: string,
     title: string,
@@ -77,7 +82,7 @@ async function loadApi(): Promise<RawApi> {
     const { createMockApi } = await import('./mock')
     return createMockApi()
   }
-  throw new BridgeError('No se encuentra el motor de la app. Abre SetID desde su acceso directo.')
+  throw new BridgeError('No se encuentra el motor de la app. Abre Wave desde su acceso directo.')
 }
 
 export function setRawApi(api: RawApi | null): void {
@@ -93,7 +98,7 @@ async function call<T>(fn: (api: RawApi) => Promise<Result<T>>): Promise<T> {
   } catch (err) {
     // El motor o el puente han fallado de forma inesperada: se muestra la causa para que se
     // pueda diagnosticar (no contiene datos sensibles: es el nombre y mensaje del error).
-    console.error('SetID: fallo en la llamada al motor', err)
+    console.error('Wave: fallo en la llamada al motor', err)
     const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
     throw new BridgeError(`La app no ha respondido (${detail.slice(0, 200)}). Inténtalo de nuevo.`)
   }
@@ -113,6 +118,9 @@ export const api = {
   getJob: (id: number) => call((a) => a.get_job(id)),
   cancelJob: (id: number) => call((a) => a.cancel_job(id)),
   deleteJob: (id: number) => call((a) => a.delete_job(id)),
+  openPlayer: (id: number) => call((a) => a.open_player(id)),
+  getWaveform: (id: number) => call((a) => a.get_waveform(id)),
+  buildWaveform: (id: number) => call((a) => a.build_waveform(id)),
   setSeen: (artist: string, title: string, seen: boolean) =>
     call((a) => a.set_seen(artist, title, seen)),
   exportJob: (id: number, fmt: ExportFormat) => call((a) => a.export_job(id, fmt)),
